@@ -135,7 +135,6 @@ export async function syncGoogle(
   const plans: Plan[] = []
   for (const target of targets) plans.push(await reconcile(api, target, events))
 
-  // A moved start gets a new slot. Verify all new or extended slots before shortening old ones.
   await publishPhase(api, plans, events, 'changes')
   await publishPhase(api, plans, events, 'reductions')
   for (const { target, stale } of plans) {

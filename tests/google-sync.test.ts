@@ -66,7 +66,6 @@ function fake() {
       assert.equal(kind, 'events')
       assert.equal(params.get('privateExtendedProperty'), 'callweek=' + config.namespace)
       state.reads++
-      // Include unmatched records to ensure the publisher rechecks ownership itself.
       return page ? { items: structuredClone(items) } : { items: [], nextPageToken: 'p+2' }
     }
     assert.equal(kind, 'events')

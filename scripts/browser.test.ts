@@ -8,7 +8,6 @@ import { makeVerifier } from '../server/password.ts'
 import { createDatabase } from '../server/store.ts'
 import type { Setup } from '../server/input.ts'
 
-// Run after the static client build. Use only in-memory installations and local requests.
 const dist=resolve(import.meta.dirname,'../dist')
 const origin='http://127.0.0.1:49329'
 const now=()=>Date.parse('2030-01-09T19:32Z')

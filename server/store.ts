@@ -126,7 +126,6 @@ export class Store {
     for (const entry of ledger.credits.slice(credits)) {
       this.db.prepare('INSERT INTO credits VALUES (?,?)').run(JSON.stringify(entry),entry.id)
     }
-    // Posting elapsed hours refreshes the ledger without changing the roster being signed.
     const nextReview = change ? reviewVersion+1 : reviewVersion
     this.db.prepare('UPDATE roster SET requests=?,version=?,reviewVersion=? WHERE id=1')
       .run(JSON.stringify(ledger.requests),version+1,nextReview)

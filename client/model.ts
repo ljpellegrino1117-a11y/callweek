@@ -77,7 +77,6 @@ export function calendarWeeks(month: string, team: Team, spans: Span[], requests
       for (const leg of r.legs) periods.push({span:asSpan(leg),kind:'proposed'})
     }
   }
-  // Merge adjacent draft dates for display only. The detail sheet uses the original source legs.
   const staged = stagedLegs(review).map(({leg})=>asSpan(leg))
   for (const span of continuous(staged)) periods.push({span,kind:'draft'})
   const all = periods.filter(p => !hidden.includes(p.span.doctor))

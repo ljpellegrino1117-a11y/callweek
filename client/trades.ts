@@ -11,7 +11,6 @@ export function newTrade(data: Snapshot, date?: Day, shift?: Leg): Proposal {
   return { kind:'trade', legs:[{from,to,start:at(start,team),end:at(start.add({days:1}),team)}], note:'' }
 }
 
-// Preserve the local start. Any minutes beyond this doctor's handoff stay owed.
 export function returnLeg(team: Team, leg: Leg, now: number, owed = minutes(leg)): Leg | undefined {
   const after = Math.max(now,leg.end)
   const original = dutyDay(leg.start,team)
@@ -29,7 +28,7 @@ export function returnLeg(team: Team, leg: Leg, now: number, owed = minutes(leg)
       if (!canBrowse(localEnd.slice(0,7))) return
       fromLocal(localEnd,team)
       return {from:leg.to,to:leg.from,start,end}
-    } catch { /* Skip rotations with a skipped or repeated local time. */ }
+    } catch {}
   }
 }
 
@@ -69,8 +68,6 @@ export function parseInputs(team: Team, rows: InputLeg[]): Leg[] {
   return legs
 }
 
-// A correction replaces an entire version. Returns linked to earlier approved
-// versions still belong to the same exchange, even after multiple corrections.
 export function agreement(requests: Request[], current: Request) {
   const versions = new Set<string>()
   let source: Request | undefined = current
@@ -91,8 +88,6 @@ export function repayment(team: Team, sources: Leg[], balance: Balance, now: num
   return returnLeg(team,source,Math.max(now,...sources.map(l=>l.end)),balance.minutes)
 }
 
-// Show a proposal's net effect together with existing approved parts of its
-// exchange. A replacement must remove the old version before summing.
 export function projected(requests: Request[], proposal: Proposal) {
   const prior = requests.find(r=>r.id===proposal.targetId)
   const root = proposal.returnFor ?? prior?.returnFor

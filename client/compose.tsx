@@ -17,7 +17,7 @@ function EditShift({ row, index, update, remove }: {
   }
   const owner = scheduled && team.doctors.find(d=>suggestedDay(team,d.id,scheduled).equals(scheduled))
   let elapsed: string | undefined
-  try { elapsed = duration(parseLeg(team,row)) } catch { /* Validation message on review. */ }
+  try { elapsed = duration(parseLeg(team,row)) } catch {}
 
   function preset(kind: 'day' | 'week' | 'weekend') {
     if (!date) return
