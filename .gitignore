@@ -12,5 +12,12 @@ coverage/
 *.key
 *.local.*
 *.private.*
+**/google.json
+**/credentials*.json
+**/config.json
+team.json
+!examples/team.json
+*.txt
+!LICENSE.txt
 test-results/
 playwright-report/

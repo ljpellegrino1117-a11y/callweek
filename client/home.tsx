@@ -1,0 +1,243 @@
+import { useState, type FormEvent } from 'react'
+import { ArrowUpRight, CalendarCheck, CalendarPlus, ChevronRight, CircleCheck, Clock3, Download, History, LockKeyhole, LogOut, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import type { Entry, Request, Span } from '../shared/types.ts'
+import { login, message } from './api.ts'
+import { doctor, firstName, stagedLegs, waitingFor } from './model.ts'
+import { newTrade, requestTitle } from './trades.ts'
+import { at, day, dateLabel, duration, dutyDay, shortZone, stamp, timeAt, zoned } from './time.ts'
+import { waitingLabel } from './requests.tsx'
+import { Avatar, Name, Notice, Route, useDesk } from './ui.tsx'
+
+export function SignIn({ entry }: { entry: Entry }) {
+  const [error,setError] = useState('')
+  const [busy,setBusy] = useState(false)
+  async function signIn(user: string, password: string) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await login(user,password)
+      window.location.reload()
+    } catch (e) {
+      setError(message(e))
+      setBusy(false)
+    }
+  }
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const fields = new FormData(e.currentTarget)
+    void signIn(String(fields.get('user')).trim(),String(fields.get('password')))
+  }
+  return <main className="entry">
+    <section>
+      <img className="app-icon" src="/callweek.svg" alt=""/>
+      <h1>Callweek</h1>
+      {entry.demo ? <>
+        <p>Choose a doctor to explore the demo.</p>
+        <div className="list">
+          {entry.doctors.map(d=><button className="row" key={d.id} disabled={busy} onClick={()=>signIn(d.id,'')}>
+            <span className="inline"><Avatar person={d}/><strong>{d.name}</strong></span><ChevronRight size={18}/>
+          </button>)}
+        </div>
+        <small>All names and shifts are fictional. No live calendars are connected.</small>
+      </> : <>
+        <p>Sign in to your call schedule.</p>
+        <form onSubmit={submit}>
+          <label>Username<input name="user" required autoComplete="username" autoCapitalize="none" spellCheck={false}/></label>
+          <label>Password<input name="password" type="password" required autoComplete="current-password"/></label>
+          <button className="primary wide" type="submit" disabled={busy}>{busy?'Signing in…':'Sign in'}</button>
+        </form>
+      </>}
+      {error && <Notice>{error}</Notice>}
+    </section>
+  </main>
+}
+
+export function Header() {
+  const { data, open } = useDesk()
+  const { team, actor, requests } = data
+  const pending = requests.filter(r=>waitingFor(r).includes(actor))
+  return <header>
+    <div className="brand">
+      <img src="/callweek.svg" alt="" className="app-icon"/>
+      <div>
+        <strong>{team.name}</strong>
+        <small>Callweek{data.demo && ' · Demo'}</small>
+      </div>
+    </div>
+    <nav aria-label="Team calendar">
+      <button className="link" aria-label="New request" title="New request" onClick={()=>open({page:'compose',initial:newTrade(data)})}>
+        <Plus/><span>New request</span>
+      </button>
+      <button className="link" aria-label="Hours" title="Hours" onClick={()=>open({page:'hours'})}>
+        <Clock3/><span>Hours</span>
+      </button>
+      <button className="link" aria-label={'History'+(pending.length?', '+pending.length+' waiting for you':'')} title="History" onClick={()=>open({page:'history'})}>
+        <History/><span>History</span>{pending.length>0 && <b className="badge">{pending.length}</b>}
+      </button>
+      <button className="icon" aria-label="Account" title="Account" onClick={()=>open({page:'account'})}>
+        <Avatar person={doctor(team,actor)}/>
+      </button>
+    </nav>
+  </header>
+}
+
+function Featured({ item: r }: { item: Request }) {
+  const { data: { team, actor }, open } = useDesk()
+  const name = (id: string)=>firstName(team,id)
+  return <button className="featured" onClick={()=>open({page:'request',id:r.id})}>
+    <span className="spread">
+      <strong>{r.urgent && <span className="danger">Urgent · </span>}{requestTitle(r)}</strong>
+      <ChevronRight size={17}/>
+    </span>
+    {r.legs.slice(0,2).map((leg,i)=><span className="feature-leg" key={i}>
+      <span className="spread">
+        <Route from={leg.from} to={leg.to}/>
+        <strong>{duration(leg)}</strong>
+      </span>
+      <small>{dateLabel(zoned(leg.start,team).toPlainDate(),false)} at {timeAt(leg.start,team)}</small>
+    </span>)}
+    {r.legs.length>2 && <small>+{r.legs.length-2} more</small>}
+    <span className="feature-action"><Clock3 size={14}/>{waitingLabel(r,actor,name)}</span>
+  </button>
+}
+
+function DraftChanges({month}: {month:string}) {
+  const { data, view } = useDesk()
+  const {team, startingDrafts=[]} = data
+  const first=day(month+'-01')
+  const start=at(first,team)
+  const end=at(first.add({months:1}),team)
+  const changes=stagedLegs(data,{start,end})
+  const title=first.toLocaleString('en-US',{month:'long'})
+  return <>
+    <div className="spread">
+      <h2>{title} drafts</h2>
+      <a className="link" href="/review">Review all {startingDrafts.length}<ChevronRight size={14}/></a>
+    </div>
+    {changes.length ? <div className="list draft-list">
+      {changes.slice(0,4).map(({id,leg},i)=><button key={id+i} className="row" onClick={()=>view(dutyDay(Math.max(start,leg.start),team),true)}>
+        <span>
+          <Route from={leg.from} to={leg.to}/>
+          <small>{dateLabel(zoned(leg.start,team).toPlainDate(),false)} at {timeAt(leg.start,team)}</small>
+        </span>
+        <strong>{duration(leg)}</strong>
+      </button>)}
+    </div> : <p>No drafts for this month.</p>}
+    {changes.length>4 && <a className="link" href="/review">See remaining shifts</a>}
+    {changes.length>0 && <p className="hint">Striped shifts are awaiting review. They do not change coverage or hours.</p>}
+  </>
+}
+
+export function Rail({ runs, month }: { runs: Span[]; month:string }) {
+  const { data: { now, team, actor, requests, reviewAvailable, startingDrafts }, open, view } = useDesk()
+  const hasDrafts = reviewAvailable && !!startingDrafts?.length
+  const index = runs.findIndex(r=>r.start<=now && now<r.end)
+  const current = runs[index]
+  const handoff = index>=0 ? runs[index+1] : undefined
+  const mine = runs.find(r=>r.doctor===actor && r.start>now)
+  const pending = requests.filter(r=>r.status==='pending').sort((a,b)=>
+    Number(!!b.urgent)-Number(!!a.urgent) ||
+    Number(waitingFor(b).includes(actor))-Number(waitingFor(a).includes(actor)) ||
+    b.createdAt-a.createdAt)
+  const label = (ms: number) => dateLabel(zoned(ms,team).toPlainDate(),false)+' · '+timeAt(ms,team)+' '+shortZone(team,ms)
+  return <aside className="rail">
+    <section className="call-overview">
+      <h2>{reviewAvailable?'Today’s rotation · verify before use':'On call now'}</h2>
+      {current ? <button className="now" onClick={()=>view(dutyDay(now,team),true)}>
+        <Avatar person={doctor(team,current.doctor)}/>
+        <strong>{doctor(team,current.doctor).name}</strong>
+        <ChevronRight size={18}/>
+      </button> : <p>Current coverage unavailable</p>}
+      <div className="upcoming">
+        {handoff && <button onClick={()=>view(dutyDay(handoff.start,team),true)}>
+          <span className="spread"><span>Next handoff</span><Name id={handoff.doctor}/></span>
+          <small>{label(handoff.start)}</small>
+        </button>}
+        {mine && mine!==handoff && <button onClick={()=>view(dutyDay(mine.start,team),true)}>
+          <span className="spread"><span>{reviewAvailable?'Your next rotation':'Your next shift'}</span><ChevronRight size={15}/></span>
+          <small>{label(mine.start)}</small>
+        </button>}
+        {!reviewAvailable && mine===handoff && mine && <span className="hint">You’re up next.</span>}
+      </div>
+    </section>
+    <section className="requests">
+      {hasDrafts && !pending.length ? <DraftChanges month={month}/> : <>
+      <div className="spread">
+        <h2>Requests</h2>
+        <button className="link" onClick={()=>open({page:'history',pending:true})}>{pending.length} pending<ChevronRight size={14}/></button>
+      </div>
+      {pending.length ? <Featured item={pending[0]}/> :
+        <p className="all-clear"><CircleCheck size={17}/> {reviewAvailable?'No pending requests':'All caught up'}</p>}
+      </>}
+    </section>
+  </aside>
+}
+
+const publicationStatus = {
+  disabled:'Google Calendar is off', queued:'Waiting to sync', current:'Synced with Google', error:'Google sync delayed',
+}
+
+export function Footer({ refresh }: { refresh: ()=>void }) {
+  const { data: { now, team, publication, demo }, open } = useDesk()
+  return <footer>
+    <button className={'link '+(publication.status==='error'?'danger':'')} onClick={()=>open({page:'calendars'})}>
+      {demo?<LockKeyhole size={14}/>:<CalendarCheck size={15}/>}
+      {demo?'Demo · Fictional schedule':publicationStatus[publication.status]}
+    </button>
+    <button className="link" onClick={refresh} title={stamp(now,team)}>
+      <RefreshCw size={13}/>As of {timeAt(now,team)} {shortZone(team,now)}
+    </button>
+  </footer>
+}
+
+export function Account({ signOut }: { signOut: ()=>void }) {
+  const { data: { team, actor, demo, reviewAvailable }, busy, open } = useDesk()
+  const me = doctor(team,actor)
+  return <>
+    <div className="inline">
+      <Avatar person={me}/>
+      <div><strong>{me.name}</strong><small>{team.name}</small></div>
+    </div>
+    <div className="list">
+      <button className="row" onClick={()=>open({page:'calendars'})}><span className="inline"><CalendarPlus/>Calendars</span><ChevronRight/></button>
+      {reviewAvailable && <a className="row" href="/review"><span className="inline"><ShieldCheck/>Review starting roster</span><ChevronRight/></a>}
+      {!demo && <a className="row" href="/account"><span className="inline"><LockKeyhole/>Change password</span><ChevronRight/></a>}
+      {!reviewAvailable && <a className="row" href="/api/export" download><span className="inline"><Download/>Export schedule and history</span></a>}
+    </div>
+    <button disabled={busy} className="secondary wide" onClick={signOut}><LogOut size={17}/>{demo?'Sign out and switch doctor':'Sign out'}</button>
+  </>
+}
+
+export function Calendars() {
+  const { data: { team, publication: pub, reviewAvailable } } = useDesk()
+  if (reviewAvailable) return <>
+    <h3>Starting roster under review</h3>
+    <p>Calendar downloads are available once the team confirms the starting roster.</p>
+    <a className="secondary wide" href="/review">Review starting roster<ChevronRight size={17}/></a>
+  </>
+  return <>
+    <h3>Google Calendar</h3>
+    <p className={pub.status==='error'?'danger':''}>
+      {pub.mode==='demo'?'Demo calendars are offline.':publicationStatus[pub.status]}
+      {pub.lastSync!==null && <small>Last sync · {stamp(pub.lastSync,team)}</small>}
+    </p>
+    {pub.message && <p>{pub.message}</p>}
+    {pub.mode==='google' && <>
+      <p>Add each private calendar once using the account it was shared with. Select any combination in Google Calendar. Device updates can lag behind approvals.</p>
+      <div className="list">
+        {pub.calendars.filter(c=>c.url.startsWith('https://')).map(c=>
+          <a className="row" key={c.doctor} href={c.url} target="_blank" rel="noreferrer">
+            <Name id={c.doctor} full/><ArrowUpRight size={17}/>
+          </a>)}
+      </div>
+    </>}
+    <h4>Download a copy</h4>
+    <p>Each .ics file is a one-time copy. It won’t receive future changes.</p>
+    <div className="list">
+      {team.doctors.map(d=><a className="row" key={d.id} href={'/api/calendar/'+encodeURIComponent(d.id)+'.ics'} download>
+        <Name id={d.id} full/><span className="inline">.ics<Download size={16}/></span>
+      </a>)}
+    </div>
+  </>
+}

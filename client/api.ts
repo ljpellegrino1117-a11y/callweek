@@ -1,0 +1,55 @@
+import type { Action, Entry, Proposal, Snapshot } from '../shared/types.ts'
+import { canBrowse, monthOf, moveMonth, zoned } from './time.ts'
+import { continuous } from './model.ts'
+
+export class HttpError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status=status
+  }
+}
+
+async function json<T>(url:string, init?:RequestInit):Promise<T>{
+  const response=await fetch(url, {cache:'no-store', signal:AbortSignal.timeout(15000), ...init})
+  const data=await response.json().catch(()=>null)
+  if(!response.ok || !data) throw new HttpError(response.status, data?.error || 'Could not reach your calendar. Try again.')
+  return data
+}
+
+export const message = (e:unknown) => e instanceof HttpError ? e.message : 'Could not reach your calendar. Check your connection and try again.'
+const post = (url: string, data: unknown, headers?: Record<string,string>) =>
+  json<{ok:boolean}>(url,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)})
+
+export const session=()=>json<Entry>('/api/session')
+export const login=(user:string,password:string)=>post('/api/login',{user,password})
+export const logout=()=>post('/api/logout',{})
+export const submit=(action:Action,actor:string,key:string)=>post('/api/actions',action,{'Idempotency-Key':key,'X-Callweek-Actor':actor})
+export const draft=(id:string)=>json<{draft:Proposal}>('/api/review/'+encodeURIComponent(id))
+export const state=(month?:string)=>json<Snapshot>('/api/state'+(month?'?month='+encodeURIComponent(month):''))
+
+export function sameView(before:Snapshot, after:Snapshot) {
+  return before.actor===after.actor && before.version===after.version
+}
+
+export async function upcoming(data:Snapshot){
+  const runs=continuous(data.spans)
+  let next=moveMonth(monthOf(zoned(data.now,data.team).toPlainDate()),1)
+  for(let i=0;i<2 && canBrowse(next);i++){
+    const current=runs.find(r=>r.start<=data.now && data.now<r.end)
+    const mine=runs.find(r=>r.start>data.now && r.doctor===data.actor)
+    if(current && runs.at(-1)!==current && mine)break
+    const extra=await state(next)
+    if(!sameView(data,extra))return continuous(data.spans)
+    for(const span of extra.spans) {
+      const prev=runs.at(-1)
+      if(!prev)runs.push({...span})
+      else if(span.end>prev.end){
+        if(span.doctor===prev.doctor && span.start<=prev.end)prev.end=span.end
+        else runs.push({...span,start:Math.max(prev.end,span.start)})
+      }
+    }
+    next=moveMonth(next,1)
+  }
+  return runs
+}

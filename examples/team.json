@@ -1,0 +1,25 @@
+{
+  "team": {
+    "name": "Harbor Anesthesia",
+    "zone": "America/New_York",
+    "anchor": "2030-01-07",
+    "handoff": "07:00",
+    "doctors": [
+      {
+        "id": "a",
+        "name": "Maya Chen",
+        "color": "blue"
+      },
+      {
+        "id": "b",
+        "name": "Noah Ellis",
+        "color": "violet"
+      },
+      {
+        "id": "c",
+        "name": "Nia Brooks",
+        "color": "teal"
+      }
+    ]
+  }
+}

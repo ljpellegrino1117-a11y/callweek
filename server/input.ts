@@ -1,0 +1,74 @@
+import { Temporal } from '@js-temporal/polyfill'
+import { z } from 'zod'
+import type { Team, Action } from '../shared/types.ts'
+
+const key = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/).refine(id => !Object.hasOwn(Object.prototype, id))
+const instant = z.int().min(Date.UTC(2000, 0)).max(Date.UTC(2101, 0)).multipleOf(60_000)
+const leg = z.strictObject({ from: key, to: key, start: instant, end: instant })
+const proposal = z.strictObject({
+  kind: z.enum(['trade', 'correction', 'cancel']),
+  legs: z.array(leg).max(12),
+  note: z.string().trim().max(600),
+  urgent: z.boolean().optional(),
+  targetId: z.uuid().optional(),
+  returnFor: z.uuid().optional(),
+  draftId: key.optional()
+}).refine(p => p.kind === 'cancel' ? !p.legs.length : p.legs.length > 0)
+  .refine(p => p.kind === 'trade' ? !p.targetId : !!p.targetId && !p.draftId && !p.returnFor)
+
+export const actionSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('propose'), proposal }),
+  z.strictObject({ type: z.enum(['approve','decline','withdraw']), id: z.uuid() })
+]) satisfies z.ZodType<Action>
+
+export const loginSchema = z.strictObject({
+  user: z.string().trim().max(80).toLowerCase(),
+  password: z.string().max(256)
+})
+export const passwordSchema = z.strictObject({
+  current: z.string().max(256),
+  next: z.string().min(14).max(256)
+})
+export const requestKey = z.uuid()
+export const monthQuery = z.strictObject({
+  month: z.string().regex(/^(20\d\d|2100)-(0[1-9]|1[012])$/).optional()
+})
+const doctor = z.strictObject({
+  id: key, name: z.string().trim().min(1).max(60),
+  color: z.enum(['blue','teal','violet','orange','rose','indigo'])
+})
+const teamSchema = z.strictObject({
+  name: z.string().trim().min(1).max(75),
+  zone: z.string().refine(zone => {
+    try { new Intl.DateTimeFormat('en', { timeZone: zone }); return !/^[+-]/.test(zone) }
+    catch { return false }
+  }, 'Use an IANA time zone.'),
+  anchor: z.iso.date().refine(date => {
+    try { return Temporal.PlainDate.from(date).dayOfWeek === 1 } catch { return false }
+  }, 'Use a Monday.'),
+  handoff: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  doctors: z.array(doctor).min(2).max(6)
+}).refine(t => new Set(t.doctors.map(d => d.id)).size === t.doctors.length, 'Duplicate doctor ID.')
+  .refine(t => new Set(t.doctors.map(d => d.color)).size === t.doctors.length, 'Choose distinct colors.') satisfies z.ZodType<Team>
+
+export const setupSchema = z.strictObject({
+  team: teamSchema,
+  review: z.array(z.strictObject({
+    id: key, title: z.string().trim().min(1).max(110), detail: z.string().max(900),
+    draft: proposal.refine(p => p.kind === 'trade' && !p.draftId && !p.returnFor)
+  })).max(100).default([])
+}).refine(s => new Set(s.review.map(r => r.id)).size === s.review.length, 'Duplicate review item.')
+  .refine(s => s.review.every(r => r.draft.legs.every(l =>
+    l.from !== l.to && l.end > l.start && [l.from,l.to].every(id => s.team.doctors.some(d => d.id === id))
+  )), 'Review items require valid team members and time ranges.')
+
+export type Setup = z.infer<typeof setupSchema>
+
+export function monthRange(zone: string, now: number, month?: string) {
+  const first = month ? Temporal.PlainDate.from(month + '-01')
+    : Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).toPlainDate().with({day: 1})
+  return {
+    start: first.subtract({weeks: 2}).toZonedDateTime(zone).epochMilliseconds,
+    end: first.add({months: 1, weeks: 2}).toZonedDateTime(zone).epochMilliseconds
+  }
+}
