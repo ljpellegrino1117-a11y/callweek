@@ -495,9 +495,29 @@ test('all-day moves retain a weekend handoff and survive failed restoration, res
   assert.throws(() => inbox.db.exec('UPDATE google_resolutions SET entry=NULL'), /Append only/)
 })
 
-test('a resized all-day bar that collapses a partial shift uses handoff times without blocking other calendars', async t => {
+test('moving one 8 AM duty day in Google preserves both 8 AM handoffs', async t => {
   const { state, sync, changes } = liveFixture(t)
   const before = { start: start + 3_600_000, end: start + 25 * 3_600_000 }
+  const plan = calendarEvents(team, [
+    { doctor: 'a', ...before }, { doctor: 'b', start: before.end, end: start + week }
+  ])
+  await sync(plan)
+  assert.equal(state.a[0].end.date, '2031-02-04')
+  assert.equal(state.b[0].start.date, '2031-02-04')
+  state.a[0].start = { date: '2031-02-04' }
+  state.a[0].end = { date: '2031-02-05' }
+  state.a[0].etag = '"moved"'
+  await sync(plan)
+  await sync(plan)
+  assert.equal(changes().length, 1)
+  assert.deepEqual(changes()[0].before, before)
+  assert.deepEqual(changes()[0].after, { start: before.start + 86_400_000, end: before.end + 86_400_000 })
+  assert.equal(state.a[0].end.date, '2031-02-04')
+})
+
+test('a resized all-day bar that collapses a partial shift uses handoff times without blocking other calendars', async t => {
+  const { state, sync, changes } = liveFixture(t)
+  const before = { start: start + 5 * 3_600_000, end: start + 29 * 3_600_000 }
   const plan = calendarEvents(team, [
     { doctor: 'a', ...before }, { doctor: 'b', start: before.end, end: start + week }
   ])

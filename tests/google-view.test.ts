@@ -28,6 +28,17 @@ test('weekly bars end before Monday while the details retain the exact DST hando
   }
 })
 
+test('an 8 AM handoff across spring forward occupies one date in Google and iCalendar', () => {
+  const start = ms('2031-03-08T08:00:00-06:00')
+  const end = ms('2031-03-09T08:00:00-05:00')
+  const [event] = calendarEvents(team, [{ doctor: 'a', start, end }])
+  assert.equal(event.startDate, '2031-03-08')
+  assert.equal(event.endDate, '2031-03-09')
+  assert.equal(event.end - event.start, 23 * 3_600_000)
+  assert.match(event.description, /Until .*2031-03-09.*8:00 AM/)
+  assert.ok(ics(team, 'a', [event]).includes('DTSTART;VALUE=DATE:20310308\r\nDTEND;VALUE=DATE:20310309'))
+})
+
 test('separate trades merge visually, include both partial-day times and keep the original ledger private', () => {
   const friday = ms('2031-04-11T19:00:00-05:00')
   const sunday = ms('2031-04-13T07:00:00-05:00')

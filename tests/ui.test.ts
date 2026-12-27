@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Temporal } from '@js-temporal/polyfill'
 import type { Leg, Request, Team } from '../shared/types.ts'
-import { calendarWeeks, continuous, planned, stagedLegs, waitingFor } from '../client/model.ts'
+import { calendarWeeks, callDay, continuous, planned, stagedLegs, waitingFor } from '../client/model.ts'
 import { at, duration, fromLocal, local, weekStart } from '../client/time.ts'
 
 const team: Team = {
@@ -24,6 +24,36 @@ test('shift days end at the handoff and do not paint the outgoing Monday', () =>
   assert.equal(week.days[0].dayOfWeek, 1)
   assert.deepEqual(week.bands.map(b => [b.startColumn, b.endColumn]), [[5,7]])
   assert.equal(weeks.find(w => w.days[0].day === 13)?.bands.length, 0)
+})
+
+test('a one-day trade from 8 AM to 8 AM occupies only the middle day and one lane',()=>{
+  const leg=slot('2031-01-09T08:00','2031-01-10T08:00')
+  const spans=[
+    {doctor:'a',start:fromLocal('2031-01-06T07:00',team),end:leg.start},
+    {doctor:'b',start:leg.start,end:leg.end},
+    {doctor:'a',start:leg.end,end:trade.end}
+  ]
+  const week=calendarWeeks('2031-01',team,spans,[],[]).find(w=>w.days[0].day===6)!
+  assert.deepEqual(week.bands.map(b=>[b.span.doctor,b.startColumn,b.endColumn,b.lane]),[
+    ['a',1,3,0],['b',4,4,0],['a',5,7,0]
+  ])
+  assert.deepEqual(week.dayLabels.slice(2,5),['Alex','Jordan from 8 AM','Alex from 8 AM'])
+  assert.equal(duration(week.bands[1].span),'24h')
+  assert.deepEqual(callDay(date('2031-01-09'),team,spans),{start:leg.start,end:leg.end})
+  assert.equal(callDay(date('2031-01-08'),team,spans).end,leg.start)
+  assert.equal(callDay(date('2031-01-10'),team,spans).start,leg.end)
+  const review={reviewAvailable:true,startingDrafts:[{id:'old',title:'Old',legs:[leg]}]}
+  const offers=calendarWeeks('2031-01',team,spans,[{...request,legs:[leg]}],['a'],review).flatMap(w=>w.bands)
+  assert.deepEqual(offers.map(b=>[b.kind,b.startColumn,b.endColumn]),[['coverage',4,4],['proposed',4,4],['draft',4,4]])
+})
+
+test('morning carryover stops at the month edge but a short morning shift and a noon split still show',()=>{
+  const bands=(start:string,end:string)=>calendarWeeks('2031-02',team,[{
+    doctor:'a',start:fromLocal(start,team),end:fromLocal(end,team)
+  }],[],[]).flatMap(w=>w.bands)
+  assert.equal(bands('2031-01-31T08:00','2031-02-01T11:59').length,0)
+  assert.equal(bands('2031-01-31T08:00','2031-02-01T12:00')[0].extra,'until 12 PM')
+  assert.equal(bands('2031-02-01T07:00','2031-02-01T08:00')[0].extra,'until 8 AM')
 })
 
 test('proposals use their own lane and disappear from pending display on decline', () => {
