@@ -1,3 +1,5 @@
+import type { GoogleChange } from './google.ts'
+
 // All instants are Unix milliseconds. Coverage uses [start, end), with minute precision.
 export type Doctor = { id: string; name: string; color: 'blue' | 'violet' | 'teal' | 'orange' | 'rose' | 'indigo' }
 export type Team = { name: string; zone: string; anchor: string; handoff: string; doctors: Doctor[] }
@@ -38,6 +40,12 @@ export type Ledger = { requests: Request[]; credits: Credit[]; history: Audit[] 
 export type Action =
   | { type: 'propose'; proposal: Proposal }
   | { type: 'approve' | 'decline' | 'withdraw'; id: string }
+export type Command = Action
+  | { type: 'requestGoogle'; id: string; version: number; cover?: string }
+  | { type: 'dismissGoogle'; id: string }
+export type GoogleReview = GoogleChange & {
+  review?: { options: { cover?: string; proposal: Proposal }[]; conflicts: string[]; message?: string }
+}
 export type Publication = {
   mode: 'demo' | 'off' | 'google'
   status: 'disabled' | 'queued' | 'current' | 'error'
@@ -49,6 +57,7 @@ export type Snapshot = Ledger & {
   team: Team; actor: string; demo: boolean; now: number
   version: number; spans: Span[]; balances: Balance[]
   publication: Publication
+  googleChanges?: GoogleReview[]
   reviewAvailable?: boolean
   syncConfirmation?: 'needed' | 'waiting'
   startingDrafts?: { id: string; title: string; legs: Leg[] }[]

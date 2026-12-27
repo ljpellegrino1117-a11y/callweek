@@ -20,7 +20,7 @@ export function waitingLabel(r: Request, actor: string, name: (id:string)=>strin
   return 'Waiting for '+waitingFor(r).map(id=>id===actor?'you':name(id)).join(', ')
 }
 
-function RequestRow({ item: r, label }: { item: Request; label?: string }) {
+export function RequestRow({ item: r, label }: { item: Request; label?: string }) {
   const { data: { team, actor, requests }, open } = useDesk()
   const legs = r.legs.length ? r.legs : requests.find(x=>x.id===r.targetId)?.legs??[]
   const leg = legs[0]
@@ -41,6 +41,17 @@ function RequestRow({ item: r, label }: { item: Request; label?: string }) {
   </button>
 }
 
+export function GoogleNotice({ history=false }: { history?: boolean }) {
+  const { data:{ googleChanges=[] }, open } = useDesk()
+  const mine=googleChanges.filter(c=>c.review)
+  if (!googleChanges.length || (!history && !mine.length)) return null
+  return <button className={history?'secondary wide':'draft-link wide'}
+    onClick={()=>open({page:'google',id:!history && mine.length===1 ? mine[0].id : undefined})}>
+    {history?'Google changes':mine.length===1?'Review your Google change':'Review your Google changes'}
+    {mine.length>0 && <strong>({mine.length})</strong>}<ChevronRight size={15}/>
+  </button>
+}
+
 export function History({ pending }: { pending?: boolean }) {
   const { data: { requests, team } } = useDesk()
   const [filter,setFilter] = useState(pending?'Pending':'All')
@@ -53,6 +64,7 @@ export function History({ pending }: { pending?: boolean }) {
       return terms.join(' ').toLowerCase().includes(query.trim().toLowerCase())
     }).sort((a,b)=>b.createdAt-a.createdAt)
   return <>
+    <GoogleNotice history/>
     <div className="tabs" role="group" aria-label="Request status">
       {['All','Pending','Approved'].map(key=><button key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{key}</button>)}
     </div>
@@ -169,12 +181,13 @@ function Decisions({ item: r }: { item: Request }) {
 }
 
 export function RequestDetail({ id }: { id: string }) {
-  const { data: { team, requests, credits } } = useDesk()
+  const { data: { team, requests, credits, googleChanges }, open } = useDesk()
   const r = requests.find(item=>item.id===id)
   if (!r) return <Notice>Request unavailable. Refresh and try again.</Notice>
   const prior = requests.find(item=>item.id===r.targetId)
   const linked = requests.find(item=>item.id===r.returnFor)
   const replacement = requests.find(item=>item.id===r.replacedBy)
+  const source = googleChanges?.find(c=>c.resolution?.requestId===id)
   const posted = credits.filter(c=>c.requestId===prior?.id)
   return <>
     <div className="spread">
@@ -182,7 +195,9 @@ export function RequestDetail({ id }: { id: string }) {
       <span className={'status '+r.status}>{status[r.status]}</span>
     </div>
     <p>{r.imported?'Imported':'Submitted'} by {doctor(team,r.author).name}<small>{stamp(r.createdAt,team)}</small></p>
-    {r.note && <p className="note">{r.note}</p>}
+    {source ? <button className="link" onClick={()=>open({page:'google',id:source.id})}>
+      See Google change<ChevronRight size={15}/>
+    </button> : r.note && <p className="note">{r.note}</p>}
     {r.draftId && !r.imported && <p className="hint">From the starting roster review</p>}
     {r.status==='stale' && <Notice>The schedule changed. Check current coverage before starting a new request.</Notice>}
     {prior && <>

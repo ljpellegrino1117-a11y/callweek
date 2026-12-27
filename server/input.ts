@@ -1,6 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill'
 import { z } from 'zod'
-import type { Team, Action } from '../shared/types.ts'
+import type { Team, Command } from '../shared/types.ts'
 
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/).refine(id => !Object.hasOwn(Object.prototype, id))
 const instant = z.int().min(Date.UTC(2000, 0)).max(Date.UTC(2101, 0)).multipleOf(60_000)
@@ -18,8 +18,10 @@ const proposal = z.strictObject({
 
 export const actionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('propose'), proposal }),
-  z.strictObject({ type: z.enum(['approve','decline','withdraw']), id: z.uuid() })
-]) satisfies z.ZodType<Action>
+  z.strictObject({ type: z.enum(['approve','decline','withdraw']), id: z.uuid() }),
+  z.strictObject({ type: z.literal('dismissGoogle'), id: z.uuid() }),
+  z.strictObject({ type: z.literal('requestGoogle'), id: z.uuid(), version:z.int().nonnegative(), cover:key.optional() })
+]) satisfies z.ZodType<Command>
 
 export const loginSchema = z.strictObject({
   user: z.string().trim().max(80).toLowerCase(),

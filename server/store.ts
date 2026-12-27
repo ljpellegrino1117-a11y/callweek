@@ -3,7 +3,9 @@ import { closeSync, existsSync, mkdirSync, openSync, realpathSync, statSync } fr
 import { dirname, resolve } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { Action, Ledger } from '../shared/types.ts'
+import type { Command, Ledger } from '../shared/types.ts'
+import { listGoogleChanges, resolveGoogleChange } from './google/inbox.ts'
+import { googleReview } from './google-review.ts'
 import { importSchema, setupSchema, type AgreementImport, type Setup } from './input.ts'
 import { accrue, apply, importAgreements, RuleError } from './domain.ts'
 
@@ -118,12 +120,12 @@ export class Store {
     return {ledger, version: row.version, reviewVersion: row.reviewVersion}
   }
 
-  private update(now: number, change?: (ledger: Ledger) => void) {
+  private update(now: number, change?: (ledger: Ledger, version: number) => void) {
     const {ledger, version, reviewVersion} = this.read()
     const events = ledger.history.length
     const credits = ledger.credits.length
     accrue(ledger, now)
-    change?.(ledger)
+    change?.(ledger, version)
     if (!change && events === ledger.history.length && credits === ledger.credits.length) return {ledger, version, reviewVersion}
     for (const entry of ledger.history.slice(events)) {
       this.db.prepare('INSERT INTO history VALUES (?,?)').run(JSON.stringify(entry),entry.id)
@@ -159,7 +161,11 @@ export class Store {
     })
   }
 
-  command(actor: string, key: string, action: Action, now: number) {
+  googleChanges() {
+    return this.released() ? listGoogleChanges(this.db) : []
+  }
+
+  command(actor: string, key: string, action: Command, now: number) {
     return this.write(() => {
       const body = JSON.stringify(action)
       const prev = this.db.prepare('SELECT body, version FROM commands WHERE actor=? AND key=?').get(actor,key)
@@ -167,9 +173,24 @@ export class Store {
         if (prev.body !== body) throw new RuleError('This submission has changed. Review it and try again.')
         return Number(prev.version)
       }
-      const {version} = this.update(now, ledger => {
+      const {version} = this.update(now, (ledger, currentVersion) => {
+        if (action.type==='requestGoogle' || action.type==='dismissGoogle') {
+          const change=this.googleChanges().find(c=>c.id===action.id && c.doctor===actor && !c.resolution)
+          if (!change) throw new RuleError('This Google change is unavailable or already reviewed.')
+          let requestId: string | undefined
+          if (action.type==='requestGoogle') {
+            if (currentVersion!==action.version) throw new RuleError('The schedule changed. Check the latest times.')
+            const review=googleReview(change,this.setup.team,ledger)
+            const choice=review.options.find(o=>o.cover===action.cover)
+            if (!choice) throw new RuleError(review.message ?? 'Choose who will cover the shift.')
+            apply(this.setup.team,ledger,actor,{type:'propose',proposal:choice.proposal},now)
+            requestId=ledger.requests.at(-1)!.id
+          }
+          if (!resolveGoogleChange(this.db,change.id,actor,now,requestId)) throw new RuleError('Already reviewed.')
+          return
+        }
         if (action.type === 'propose' && action.proposal.draftId) {
-          if (this.released()) throw new RuleError('Review has already closed.')
+          if (this.reviewPhase(ledger)!=='draft') throw new RuleError('Review has already closed.')
           const draftId = action.proposal.draftId
           const item = this.draftFor(actor,draftId)
           if (!item.draft.legs.every(leg=>action.proposal.legs.some(l=>l.from===leg.from && l.to===leg.to))) {
@@ -198,7 +219,7 @@ export class Store {
     return this.write(() => {
       const state = this.update(now)
       this.draftFor(actor,id)
-      if (this.released() || state.reviewVersion!==version) throw new RuleError('Review the latest schedule first.')
+      if (this.reviewPhase(state.ledger)!=='draft' || state.reviewVersion!==version) throw new RuleError('Review the latest schedule first.')
       const row = this.reviewItems(state.ledger).find(r=>r.item.id===id)
       if (!row || row.omission || row.resolved || row.request?.status==='pending') throw new RuleError('This item is already under review.')
       this.db.prepare('INSERT INTO omissions VALUES (?,?,?,?,?)').run(id,actor,now,version+1,reason)

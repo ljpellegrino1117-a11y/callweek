@@ -5,6 +5,7 @@ import serveStatic from '@fastify/static'
 import { z } from 'zod'
 import type { Entry, Snapshot } from '../shared/types.ts'
 import { balances, RuleError, schedule } from './domain.ts'
+import { googleReview } from './google-review.ts'
 import { actionSchema, activationSchema, calendarAddressSchema, loginSchema, monthQuery, monthRange, passwordSchema, requestKey } from './input.ts'
 import { ics, type syncGoogle } from './google.ts'
 import { projection, publisher, type BoundGoogleConfig } from './publication.ts'
@@ -123,6 +124,8 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
         ...ledger, version, team, now:at, actor:req.member, demo,
         spans:schedule(team,ledger,start,end), balances:balances(ledger),
         publication:pub.status(), reviewAvailable,
+        googleChanges:store.googleChanges().map(c=>!c.resolution && c.doctor===req.member
+          ? {...c,review:googleReview(c,team,ledger)} : c),
         syncConfirmation:phase!=='sync' ? undefined :
           store.signoffs(reviewVersion).some(s=>s.doctor===req.member) ? 'waiting' : 'needed',
         startingDrafts:!reviewAvailable ? undefined : store.reviewItems(ledger)
@@ -154,7 +157,7 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
       return res.header('Content-Disposition','attachment; filename="callweek.json"').send({
         team, exportedAt:at, version, reviewVersion, ...ledger, balances:balances(ledger),
         draft:store.reviewPhase(ledger)==='draft', release:store.release(), signoffs:store.allSignoffs(),
-        initialRequests:store.initialRequests(), omissions:store.omissions()
+        initialRequests:store.initialRequests(), omissions:store.omissions(), googleChanges:store.googleChanges()
       })
     })
 
