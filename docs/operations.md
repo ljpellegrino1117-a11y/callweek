@@ -42,6 +42,8 @@ The import records the actual import time and the organizer with no in-app votes
 
 Run one private process per practice with a distinct database, hostname and Google setup. Serve the app from the root of its hostname. Keep SQLite on a persistent local disk. Avoid network or cloud-synced folders. Keep the host clock accurate.
 
+To prevent the app and calendar exports from showing shifts before the rotation began, set `CALLWEEK_FIRST_MONDAY=YYYY-MM-DD` before the first sync. Use a Monday whose handoff has already passed in the practice’s time zone. It must include every draft, pending shift and approved shift. Keep this setting on restart and restore. It leaves the rotation order and stored setup unchanged. Without it, the rotation extends backward as before.
+
 The process listens on `127.0.0.1`. On a private host, put your existing HTTPS reverse proxy on the same machine, point it to `http://127.0.0.1:4381`, preserve the Host header and disable caching. Limit access to the intended users. Set the exact external origin with no trailing slash. The local development address will no longer work through that process.
 
 ```sh

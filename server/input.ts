@@ -47,15 +47,16 @@ const doctor = z.strictObject({
   id: key, name: z.string().trim().min(1).max(60),
   color: z.enum(['blue','teal','violet','orange','rose','indigo'])
 })
+export const monday = z.iso.date().refine(date => {
+  try { return Temporal.PlainDate.from(date).dayOfWeek === 1 } catch { return false }
+}, 'Use a Monday.')
 const teamSchema = z.strictObject({
   name: z.string().trim().min(1).max(75),
   zone: z.string().refine(zone => {
     try { new Intl.DateTimeFormat('en', { timeZone: zone }); return !/^[+-]/.test(zone) }
     catch { return false }
   }, 'Use an IANA time zone.'),
-  anchor: z.iso.date().refine(date => {
-    try { return Temporal.PlainDate.from(date).dayOfWeek === 1 } catch { return false }
-  }, 'Use a Monday.'),
+  anchor: monday,
   handoff: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   doctors: z.array(doctor).min(2).max(6)
 }).refine(t => new Set(t.doctors.map(d => d.id)).size === t.doctors.length, 'Duplicate doctor ID.')

@@ -48,6 +48,7 @@ export function parseLeg(team: Team, input: InputLeg): Leg {
     throw new Error('Choose valid local times. Avoid skipped or repeated times when clocks change.')
   }
   if (end<=start) throw new Error('The end must be after the start.')
+  if (team.firstHandoff!==undefined && start<team.firstHandoff) throw new Error('Choose a shift at or after the first handoff.')
   const monday = weekStart(dutyDay(start,team))
   if (at(monday.add({weeks:1}),team)<end) throw new Error('Split coverage at the Monday handoff using Add shift.')
   if (!suggestedDay(team,input.from,monday).equals(monday)) throw new Error('Choose the doctor originally scheduled for this week.')

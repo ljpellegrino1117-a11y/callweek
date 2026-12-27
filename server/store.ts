@@ -3,10 +3,11 @@ import { closeSync, existsSync, mkdirSync, openSync, realpathSync, statSync } fr
 import { dirname, resolve } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { Command, Ledger } from '../shared/types.ts'
+import { Temporal } from '@js-temporal/polyfill'
+import type { Command, Ledger, Team } from '../shared/types.ts'
 import { listGoogleChanges, resolveGoogleChange } from './google/inbox.ts'
 import { googleReview } from './google-review.ts'
-import { importSchema, setupSchema, type AgreementImport, type Setup } from './input.ts'
+import { importSchema, monday, setupSchema, type AgreementImport, type Setup } from './input.ts'
 import { accrue, apply, importAgreements, RuleError } from './domain.ts'
 
 const schema = `
@@ -80,6 +81,7 @@ const digest = (token: string) => createHash('sha256').update(token).digest('hex
 export class Store {
   readonly db: DatabaseSync
   readonly setup: Setup
+  team: Team
   readonly installed: number
   readonly installationId: string
 
@@ -91,10 +93,24 @@ export class Store {
     this.installed = row.installed
     this.installationId = row.uuid
     this.setup = setupSchema.parse(readRow(row.setup))
+    this.team = this.setup.team
     db.exec(`
       CREATE TABLE IF NOT EXISTS invitations (doctor TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS calendar_addresses (doctor TEXT PRIMARY KEY REFERENCES accounts(doctor), email TEXT NOT NULL);
     `)
+  }
+
+  setFirstMonday(date: string, now: number) {
+    const { team, review } = this.setup
+    if (!monday.safeParse(date).success) throw new Error('Set CALLWEEK_FIRST_MONDAY to a Monday in YYYY-MM-DD format.')
+    const firstHandoff = Temporal.PlainDate.from(date).toPlainDateTime(team.handoff)
+      .toZonedDateTime(team.zone, {disambiguation:'reject'}).epochMilliseconds
+    if (firstHandoff > now) throw new Error('Set CALLWEEK_FIRST_MONDAY to a handoff that has already occurred.')
+    const active = this.read().ledger.requests.filter(r => r.status === 'approved' || r.status === 'pending')
+    if ([...active, ...review.map(r => r.draft)].some(r => r.legs.some(l => l.start < firstHandoff))) {
+      throw new Error('Set CALLWEEK_FIRST_MONDAY early enough to include all shifts and drafts.')
+    }
+    this.team = { ...team, firstHandoff }
   }
 
   private write<T>(fn: () => T): T {
@@ -180,10 +196,10 @@ export class Store {
           let requestId: string | undefined
           if (action.type==='requestGoogle') {
             if (currentVersion!==action.version) throw new RuleError('The schedule changed. Check the latest times.')
-            const review=googleReview(change,this.setup.team,ledger)
+            const review=googleReview(change,this.team,ledger)
             const choice=review.options.find(o=>o.cover===action.cover)
             if (!choice) throw new RuleError(review.message ?? 'Choose who will cover the shift.')
-            apply(this.setup.team,ledger,actor,{type:'propose',proposal:choice.proposal},now)
+            apply(this.team,ledger,actor,{type:'propose',proposal:choice.proposal},now)
             requestId=ledger.requests.at(-1)!.id
           }
           if (!resolveGoogleChange(this.db,change.id,actor,now,requestId)) throw new RuleError('Already reviewed.')
@@ -200,7 +216,7 @@ export class Store {
             throw new RuleError('This item was already submitted. Open its history.')
           }
         }
-        apply(this.setup.team,ledger,actor,action,now)
+        apply(this.team,ledger,actor,action,now)
       })
       this.db.prepare('INSERT INTO commands VALUES (?,?,?,?)').run(actor,key,body,version)
       return version

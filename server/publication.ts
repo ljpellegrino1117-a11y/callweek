@@ -76,7 +76,7 @@ type PublisherOptions={store:Store;demo:boolean;now:()=>number;config?:BoundGoog
 export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherOptions) {
   if (demo && config) throw new Error('Demo mode cannot publish to Google.')
   if (config) checkBinding(store,config)
-  const team=store.setup.team
+  const team=store.team
   const dedicated=config && 'clientEmail' in config
   let checked='', checkedAt=0, lastSync:number|null=null, retryAt=0, failures=0
   let pending: Promise<void> | undefined

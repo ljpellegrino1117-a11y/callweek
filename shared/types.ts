@@ -2,7 +2,7 @@ import type { GoogleChange } from './google.ts'
 
 // All instants are Unix milliseconds. Coverage uses [start, end), with minute precision.
 export type Doctor = { id: string; name: string; color: 'blue' | 'violet' | 'teal' | 'orange' | 'rose' | 'indigo' }
-export type Team = { name: string; zone: string; anchor: string; handoff: string; doctors: Doctor[] }
+export type Team = { name: string; zone: string; anchor: string; handoff: string; firstHandoff?: number; doctors: Doctor[] }
 export type Leg = { from: string; to: string; start: number; end: number }
 export type Span = { doctor: string; start: number; end: number; requestId?: string }
 export type Proposal = {

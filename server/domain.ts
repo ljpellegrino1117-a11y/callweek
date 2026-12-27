@@ -29,6 +29,7 @@ function overlaps(a: Leg, b: Leg): boolean {
 }
 
 export function schedule(team: Team, ledger: Ledger, start: number, end: number): Span[] {
+  if (team.firstHandoff !== undefined) start = Math.max(start, team.firstHandoff)
   if (start >= end) return []
   const changes = ledger.requests
     .filter(r => r.status === 'approved')
@@ -156,6 +157,7 @@ function validate(team: Team, ledger: Ledger, proposal: Proposal, actor: string 
     check(Number.isSafeInteger(start) && Number.isSafeInteger(end)
       && start > 0 && end <= Date.UTC(10000, 0) && end > start
       && start % 60_000 === 0 && end % 60_000 === 0, 'Choose valid start and end times to the minute.')
+    check(team.firstHandoff === undefined || start >= team.firstHandoff, 'Choose a shift at or after the first handoff.')
     check(from !== to && team.doctors.some(d => d.id === to), 'Choose a different doctor on this team.')
     const shift = weeklyShift(team, start)
     check(shift.doctor === from && end <= shift.end, 'The original doctor must hold the entire period. Split it at the handoff.')

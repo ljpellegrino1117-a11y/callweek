@@ -22,17 +22,19 @@ type Options = {
   demo: boolean
   origin: string
   now?: () => number
+  firstMonday?: string
   config?: BoundGoogleConfig
   send?: typeof syncGoogle
   dist?: string
 }
 
-export async function buildApp({store, demo, origin, now=Date.now, config, send, dist}: Options) {
+export async function buildApp({store, demo, origin, now=Date.now, firstMonday, config, send, dist}: Options) {
   const base = new URL(origin)
   if (origin !== base.origin || (base.protocol !== 'https:' && !['127.0.0.1','localhost'].includes(base.hostname))) {
     throw new Error('Use an HTTPS origin, or a local HTTP origin for development.')
   }
-  const { team, review } = store.setup
+  if (!demo && firstMonday !== undefined) store.setFirstMonday(firstMonday, now())
+  const { team, setup: { review } } = store
   const pub = publisher({store, demo, now, config, send})
   const ownerEmail=(id:string)=>config && 'ownerDoctor' in config && id===config.ownerDoctor ? config.ownerEmail : null
   function checkAddress(id:string,email:string) {

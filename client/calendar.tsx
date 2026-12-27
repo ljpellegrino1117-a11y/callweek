@@ -28,6 +28,7 @@ export function Calendar({ month, spans, move }: MonthProps) {
   const [hidden,setHidden] = useState<string[]>([])
   const grid = useRef<HTMLDivElement>(null)
   const first = day(month+'-01')
+  const firstDate = team.firstHandoff===undefined ? undefined : zoned(team.firstHandoff,team).toPlainDate().toString()
   const today = zoned(now,team).toPlainDate()
   const weeks = useMemo(()=>calendarWeeks(month,team,spans??[],requests,hidden,{reviewAvailable,startingDrafts}),
     [team,month,spans,requests,hidden,reviewAvailable,startingDrafts])
@@ -59,7 +60,7 @@ export function Calendar({ month, spans, move }: MonthProps) {
         style={{gridTemplateRows:'var(--day-height) repeat('+Math.max(1,lanes)+',var(--lane-height))'}}>
         {days.map((date,col)=>{
           const iso = date.toString()
-          const active = date.month===first.month
+          const active = date.month===first.month && (!firstDate || iso>=firstDate)
           const current = date.equals(today)
           const info = dayLabels[col]
           return <button className="day" key={iso} disabled={!active || !spans}
@@ -88,7 +89,9 @@ export function Calendar({ month, spans, move }: MonthProps) {
       {reviewAvailable && <span className="legend-key"><i className="draft-key"/>Draft</span>}
     </div>
     <div className="calendar-foot">
-      <p>Call days start at {clock(team.handoff)} ({team.zone.replaceAll('_',' ')}). Select a date for exact times.</p>
+      {team.firstHandoff!==undefined && firstDate && first.toString()<firstDate
+        ? <p>The schedule starts {when(team.firstHandoff,team)}.</p>
+        : <p>Call days start at {clock(team.handoff)} ({team.zone.replaceAll('_',' ')}). Select a date for exact times.</p>}
       <button className="link" onClick={()=>open({page:'calendars'})}><CalendarPlus size={16}/>Calendars</button>
     </div>
   </section>
@@ -121,6 +124,7 @@ export function DayReview({ date, spans }: { date: Day; spans?: Span[] }) {
   const { team, requests, actor, reviewAvailable } = data
   if (!spans) return <p role="status">Loading coverage…</p>
   const start = at(date,team)
+  if (team.firstHandoff!==undefined && start<team.firstHandoff) return <p>The schedule starts {when(team.firstHandoff,team)}.</p>
   const end = at(date.add({days:1}),team)
   const midnight = date.toZonedDateTime(team.zone).epochMilliseconds
   const previous = spans.filter(s=>intersects(s,{start:midnight,end:start}))
@@ -146,7 +150,7 @@ export function DayReview({ date, spans }: { date: Day; spans?: Span[] }) {
   }
   return <>
     <div className="spread day-heading">
-      <button className="icon" aria-label="Previous day" disabled={!canBrowse(monthOf(date.subtract({days:1})))} onClick={()=>view(date.subtract({days:1}),true)}><ChevronLeft/></button>
+      <button className="icon" aria-label="Previous day" disabled={start===team.firstHandoff || !canBrowse(monthOf(date.subtract({days:1})))} onClick={()=>view(date.subtract({days:1}),true)}><ChevronLeft/></button>
       <h3>{date.toLocaleString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</h3>
       <button className="icon" aria-label="Next day" disabled={!canBrowse(monthOf(date.add({days:1})))} onClick={()=>view(date.add({days:1}),true)}><ChevronRight/></button>
     </div>

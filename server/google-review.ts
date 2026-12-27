@@ -17,6 +17,9 @@ export function googleReview({before,after,doctor}: GoogleChange, team: Team, le
   if ([before,after].some(p=>p && (p.start%60000 || p.end%60000 || p.start<Date.UTC(2000,0) || p.end>Date.UTC(2101,0)))) {
     return stop('Use New request to pick dates and times to the minute.')
   }
+  if ([before,after].some(p=>p && team.firstHandoff!==undefined && p.start<team.firstHandoff)) {
+    return stop('This edit starts before the first handoff. Check the dates in Google Calendar.')
+  }
   const spans=(p:Interval)=>schedule(team,ledger,p.start,p.end)
   const current=before ? spans(before) : []
   const reassigned=current.filter(s=>s.doctor!==doctor)
