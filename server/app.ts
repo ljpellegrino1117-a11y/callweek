@@ -1,11 +1,11 @@
-import Fastify from 'fastify'
+import Fastify, { type FastifyReply } from 'fastify'
 import cookie from '@fastify/cookie'
 import rateLimit from '@fastify/rate-limit'
 import serveStatic from '@fastify/static'
 import { z } from 'zod'
 import type { Entry, Snapshot } from '../shared/types.ts'
 import { balances, RuleError, schedule } from './domain.ts'
-import { actionSchema, loginSchema, monthQuery, monthRange, passwordSchema, requestKey } from './input.ts'
+import { actionSchema, activationSchema, calendarAddressSchema, loginSchema, monthQuery, monthRange, passwordSchema, requestKey } from './input.ts'
 import { ics, type syncGoogle } from './google.ts'
 import { projection, publisher, type BoundGoogleConfig } from './publication.ts'
 import { accountPage, reviewPage } from './pages.ts'
@@ -66,15 +66,25 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
   await app.register(rateLimit, {global:false})
   if (dist) await app.register(serveStatic,{root:dist,cacheControl:false})
   app.get('/api/session', async ():Promise<Entry> => ({demo,doctors:demo?team.doctors:[]}))
+  function signedIn(res: FastifyReply, token: string) {
+    res.setCookie(session,token,{...flags,maxAge:12*3600})
+    return {ok:true}
+  }
+  if (!demo) app.post('/api/activate',limited,async (req,res) => {
+    const {user,code,password,email}=activationSchema.parse(req.body)
+    const denied = () => res.code(401).send({error:'Check your username and invitation code. The code may have expired or been used.'})
+    if (!store.invited(user,code,now())) return denied()
+    const hash=await makeVerifier(password)
+    const token=store.activate(user,code,hash,email,now(),req.cookies[session])
+    return token ? signedIn(res,token) : denied()
+  })
   app.post('/api/login',limited,async (req,res) => {
     const {user,password} = loginSchema.parse(req.body)
     const member = team.doctors.find(d=>d.id===user)
     const hash = store.verifier(user)
     const valid = demo ? password === '' : await matches(password,hash)
     if (!valid || !member || hash!==store.verifier(user)) return res.code(401).send({error:'Check your username and password.'})
-    const token = store.startSession(member.id,now(),req.cookies[session])
-    res.setCookie(session,token,{...flags,maxAge:12*3600})
-    return {ok:true}
+    return signedIn(res,store.startSession(member.id,now(),req.cookies[session]))
   })
   app.post('/api/logout',async (req,res) => {
     const token=req.cookies[session]
@@ -137,6 +147,16 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
     })
 
     if (demo) return
+    area.get('/api/calendar-address',async (req,res)=>{
+      const actor=req.headers['x-callweek-actor']
+      if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
+      return {email:store.calendarAddress(req.member)}
+    })
+    area.post('/api/calendar-address',async req=>{
+      const {email}=calendarAddressSchema.parse(req.body)
+      store.setCalendarAddress(req.member,email)
+      return {ok:true}
+    })
     area.get('/account',async (req,res)=>res.type('text/html').send(accountPage(store,req.member)))
     area.post('/api/password',limited,async (req,res)=>{
       const {current,next}=passwordSchema.parse(req.body)

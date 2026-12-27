@@ -1,22 +1,43 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowUpRight, CalendarCheck, CalendarPlus, ChevronRight, CircleCheck, Clock3, Download, History, LockKeyhole, LogOut, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import type { Entry, Request, Span } from '../shared/types.ts'
-import { login, message } from './api.ts'
+import { activate, calendarAddress, login, message, saveCalendarAddress } from './api.ts'
 import { doctor, firstName, stagedLegs, waitingFor } from './model.ts'
 import { newTrade, requestTitle } from './trades.ts'
 import { at, day, dateLabel, duration, dutyDay, shortZone, stamp, timeAt, zoned } from './time.ts'
 import { waitingLabel } from './requests.tsx'
 import { Avatar, Name, Notice, Route, useDesk } from './ui.tsx'
 
+function CalendarEmail({value,disabled}: {value?:string; disabled:boolean}) {
+  return <label>Google Calendar email
+    <input name="email" type="email" required maxLength={254} autoComplete="email" autoCapitalize="none"
+      spellCheck={false} defaultValue={value} disabled={disabled} aria-describedby="email-help"/>
+  </label>
+}
+
 export function SignIn({ entry }: { entry: Entry }) {
+  const [joining,setJoining] = useState(!entry.demo && location.hash==='#join')
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
-  async function signIn(user: string, password: string) {
+  useEffect(()=>{
+    if (entry.demo) return
+    function changeForm() {
+      setJoining(location.hash==='#join')
+      setError('')
+    }
+    window.addEventListener('hashchange',changeForm)
+    return ()=>window.removeEventListener('hashchange',changeForm)
+  },[entry.demo])
+
+  async function signIn(user: string, password: string, setup?: {code:string;email:string}) {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      await login(user,password)
+      if (setup) {
+        await activate({user,password,...setup})
+        history.replaceState(null,'','/')
+      } else await login(user,password)
       window.location.reload()
     } catch (e) {
       setError(message(e))
@@ -26,12 +47,18 @@ export function SignIn({ entry }: { entry: Entry }) {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const fields = new FormData(e.currentTarget)
-    void signIn(String(fields.get('user')).trim(),String(fields.get('password')))
+    const user=String(fields.get('user')).trim()
+    const password=String(fields.get('password'))
+    if (!joining) return void signIn(user,password)
+    const code=String(fields.get('code')).replace(/[\s-]/g,'').toUpperCase()
+    if (!/^[0-9A-F]{16}$/.test(code)) return setError('Enter all 16 letters and numbers from your setup code.')
+    if (password.trim().length<14) return setError('Choose a Callweek password with at least 14 characters.')
+    void signIn(user,password,{code,email:String(fields.get('email')).trim()})
   }
   return <main className="entry">
     <section>
       <img className="app-icon" src="/callweek.svg" alt=""/>
-      <h1>Callweek</h1>
+      <h1>{joining?'Set up Callweek':'Callweek'}</h1>
       {entry.demo ? <>
         <p>Choose a doctor to explore the demo.</p>
         <div className="list">
@@ -41,14 +68,32 @@ export function SignIn({ entry }: { entry: Entry }) {
         </div>
         <small>All names and shifts are fictional. No live calendars are connected.</small>
       </> : <>
-        <p>Sign in to your call schedule.</p>
-        <form onSubmit={submit}>
+        <p>{joining?'Use the username and personal code your organizer sent you.':'Sign in to your call schedule.'}</p>
+        <form key={joining?'join':'login'} method="post" onSubmit={submit}>
           <label>Username<input name="user" required autoComplete="username" autoCapitalize="none" spellCheck={false}/></label>
-          <label>Password<input name="password" type="password" required autoComplete="current-password"/></label>
-          <button className="primary wide" type="submit" disabled={busy}>{busy?'Signing in…':'Sign in'}</button>
+          {joining ? <>
+            <label>Setup code<input name="code" required autoComplete="one-time-code" autoCapitalize="characters"
+              spellCheck={false} placeholder="XXXX XXXX XXXX XXXX"/></label>
+            <CalendarEmail disabled={busy}/>
+            <small id="email-help">Your organizer will verify this address before sharing. It gives Callweek no access to your Google account.</small>
+            <label>New Callweek password<input name="password" type="password" required minLength={14} maxLength={256}
+              autoComplete="new-password" aria-describedby="password-help"/></label>
+            <small id="password-help">Use 14–256 characters. Keep your Google password separate.</small>
+          </> : <label>Password<input name="password" type="password" required autoComplete="current-password"/></label>}
+          <button className="primary wide" type="submit" disabled={busy}>
+            {joining ? busy?'Setting up…':'Set up account' : busy?'Signing in…':'Sign in'}
+          </button>
         </form>
       </>}
       {error && <Notice>{error}</Notice>}
+      {!entry.demo && <button type="button" className="link wide" disabled={busy}
+        onClick={()=>{
+          setJoining(!joining)
+          setError('')
+          location.hash=joining?'':'join'
+        }}>
+        {joining?'Already set up? Sign in':'Set up account'}
+      </button>}
     </section>
   </main>
 }
@@ -209,11 +254,53 @@ export function Account({ signOut }: { signOut: ()=>void }) {
   </>
 }
 
+function CalendarAddress({actor}:{actor:string}) {
+  const [email,setEmail]=useState<string>()
+  const [error,setError]=useState('')
+  const [status,setStatus]=useState<'idle'|'saving'|'saved'>('idle')
+  const [attempt,setAttempt]=useState(0)
+  useEffect(()=>{
+    let ignore=false
+    calendarAddress(actor).then(result=>{
+      if (!ignore) setEmail(result.email ?? '')
+    }).catch(e=>{ if (!ignore) setError(message(e)) })
+    return ()=>{ ignore=true }
+  },[actor,attempt])
+
+  async function save(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (status==='saving') return
+    const next=String(new FormData(e.currentTarget).get('email')).trim()
+    setStatus('saving')
+    setError('')
+    try {
+      await saveCalendarAddress(actor,next)
+      setStatus('saved')
+    } catch (e) {
+      setStatus('idle')
+      setError(message(e))
+    }
+  }
+  if (email===undefined) return error
+    ? <Notice>{error} <button className="link" onClick={()=>{setError('');setAttempt(i=>i+1)}}>Retry</button></Notice>
+    : <p role="status">Loading your calendar address…</p>
+  return <form className="calendar-address" method="post" onSubmit={save}
+    onInput={()=>{setStatus('idle');setError('')}}>
+    <CalendarEmail value={email} disabled={status==='saving'}/>
+    <small id="email-help">Your organizer will verify this address before sharing. Saving it gives Callweek no access to your Google account. Sync starts after team approval and Google setup.</small>
+    {error && <Notice>{error}</Notice>}
+    {status==='saved' && <p role="status" className="success"><CircleCheck size={17}/>Address saved for review.</p>}
+    <button type="submit" className="secondary wide" disabled={status==='saving'}>{status==='saving'?'Saving…':'Save address'}</button>
+  </form>
+}
+
 export function Calendars() {
-  const { data: { team, publication: pub, reviewAvailable } } = useDesk()
+  const { data: { team, actor, demo, publication: pub, reviewAvailable } } = useDesk()
+  const address=!demo && pub.mode==='off' && <CalendarAddress key={actor} actor={actor}/>
   if (reviewAvailable) return <>
     <h3>Starting roster under review</h3>
     <p>Calendar downloads are available once the team confirms the starting roster.</p>
+    {address}
     <a className="secondary wide" href="/review">Review starting roster<ChevronRight size={17}/></a>
   </>
   return <>
@@ -222,6 +309,7 @@ export function Calendars() {
       {pub.mode==='demo'?'Demo calendars are offline.':publicationStatus[pub.status]}
       {pub.lastSync!==null && <small>Last sync · {stamp(pub.lastSync,team)}</small>}
     </p>
+    {address}
     {pub.message && <p>{pub.message}</p>}
     {pub.mode==='google' && <>
       <p>Add each private calendar once using the account it was shared with. Select any combination in Google Calendar. Device updates can lag behind approvals.</p>

@@ -1,6 +1,7 @@
 .entry {
   display: grid;
   place-items: center;
+  grid-template-columns: minmax(0,1fr);
   min-height: 100vh;
   min-height: 100dvh;
   padding: 20px;
@@ -20,7 +21,11 @@
 .entry .list { margin: 16px 0 20px; }
 .entry form { text-align: left; }
 .entry label { margin-bottom: 17px; }
+.entry form > small { margin: -11px 0 17px; }
+.entry .wide.link { margin-top: 8px; }
 .entry .notice { margin-top: 14px; border-radius: 12px; text-align: left; }
+.calendar-address { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.calendar-address .success { border-radius: 12px; }
 body:has(dialog[open]) { overflow: hidden; }
 dialog {
   color: var(--text);

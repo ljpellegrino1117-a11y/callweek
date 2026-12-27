@@ -25,6 +25,14 @@ export const loginSchema = z.strictObject({
   user: z.string().trim().max(80).toLowerCase(),
   password: z.string().max(256)
 })
+export const calendarAddressSchema = z.strictObject({
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email())
+})
+export const activationSchema = calendarAddressSchema.extend({
+  user: loginSchema.shape.user,
+  code: z.string().max(64).transform(s => s.replace(/[ -]/g, '').toUpperCase()).pipe(z.string().regex(/^[0-9A-F]{16}$/)),
+  password: loginSchema.shape.password.refine(value => value.trim().length >= 14)
+})
 export const passwordSchema = z.strictObject({
   current: z.string().max(256),
   next: z.string().min(14).max(256)

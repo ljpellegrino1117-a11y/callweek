@@ -88,6 +88,10 @@ export class Store {
     this.installed = row.installed
     this.installationId = row.uuid
     this.setup = setupSchema.parse(readRow(row.setup))
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS invitations (doctor TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS calendar_addresses (doctor TEXT PRIMARY KEY REFERENCES accounts(doctor), email TEXT NOT NULL);
+    `)
   }
 
   private write<T>(fn: () => T): T {
@@ -244,21 +248,57 @@ export class Store {
     return typeof hash === 'string' ? hash : undefined
   }
 
+  issueInvite(doctor: string, codeDigest: string, expires: number) {
+    if (!this.setup.team.doctors.some(d=>d.id===doctor)) throw new Error('Unknown doctor ID.')
+    if (!/^[a-f0-9]{64}$/.test(codeDigest) || !Number.isSafeInteger(expires) || expires<=0) throw new Error('Invalid invitation.')
+    this.write(() => {
+      if (this.verifier(doctor)!==undefined) throw new Error('This account is already active.')
+      this.db.prepare(`INSERT INTO invitations VALUES (?,?,?)
+        ON CONFLICT(doctor) DO UPDATE SET digest=excluded.digest, expires=excluded.expires`).run(doctor,codeDigest,expires)
+    })
+  }
+
+  invited(doctor: string, code: string, now: number) {
+    return !!this.db.prepare('SELECT 1 FROM invitations WHERE digest=? AND doctor=? AND expires>?').get(digest(code),doctor,now)
+  }
+
+  activate(doctor: string, code: string, hash: string, email: string, now: number, old?: string) {
+    return this.write(() => {
+      if (!this.invited(doctor,code,now) || this.verifier(doctor)!==undefined) return null
+      this.db.prepare('DELETE FROM invitations WHERE doctor=?').run(doctor)
+      this.db.prepare('INSERT INTO accounts VALUES (?,?)').run(doctor,hash)
+      this.setCalendarAddress(doctor,email)
+      return this.insertSession(doctor,now,old)
+    })
+  }
+
+  calendarAddress(doctor: string) {
+    const email=this.db.prepare('SELECT email FROM calendar_addresses WHERE doctor=?').get(doctor)?.email
+    return typeof email==='string' ? email : null
+  }
+
+  setCalendarAddress(doctor: string, email: string) {
+    this.db.prepare('INSERT INTO calendar_addresses VALUES (?,?) ON CONFLICT(doctor) DO UPDATE SET email=excluded.email').run(doctor,email)
+  }
+
   setPassword(id: string, hash: string, previous?: string) {
     if (!this.setup.team.doctors.some(d => d.id === id)) throw new Error('Unknown doctor ID.')
     this.write(() => {
       if (previous && previous !== this.verifier(id)) throw new RuleError('Credentials changed. Please sign in again.')
       this.db.prepare('INSERT INTO accounts VALUES (?,?) ON CONFLICT(doctor) DO UPDATE SET verifier=excluded.verifier').run(id,hash)
+      this.db.prepare('DELETE FROM invitations WHERE doctor=?').run(id)
       this.db.prepare('DELETE FROM sessions WHERE doctor=?').run(id)
     })
   }
 
   startSession(doctor: string, now: number, old?: string) {
+    return this.write(() => this.insertSession(doctor,now,old))
+  }
+
+  private insertSession(doctor: string, now: number, old?: string) {
     const token = randomBytes(32).toString('base64url')
-    this.write(() => {
-      this.db.prepare('DELETE FROM sessions WHERE expires<=? OR digest=?').run(now, digest(old ?? ''))
-      this.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), doctor, now + 12*3600_000)
-    })
+    this.db.prepare('DELETE FROM sessions WHERE expires<=? OR digest=?').run(now, digest(old ?? ''))
+    this.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), doctor, now + 12*3600_000)
     return token
   }
 

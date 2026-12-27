@@ -23,6 +23,9 @@ const post = (url: string, data: unknown, headers?: Record<string,string>) =>
 
 export const session=()=>json<Entry>('/api/session')
 export const login=(user:string,password:string)=>post('/api/login',{user,password})
+export const activate=(data:{user:string;code:string;email:string;password:string})=>post('/api/activate',data)
+export const calendarAddress=(actor:string)=>json<{email:string|null}>('/api/calendar-address',{headers:{'X-Callweek-Actor':actor}})
+export const saveCalendarAddress=(actor:string,email:string)=>post('/api/calendar-address',{email},{'X-Callweek-Actor':actor})
 export const logout=()=>post('/api/logout',{})
 export const submit=(action:Action,actor:string,key:string)=>post('/api/actions',action,{'Idempotency-Key':key,'X-Callweek-Actor':actor})
 export const draft=(id:string)=>json<{draft:Proposal}>('/api/review/'+encodeURIComponent(id))
