@@ -48,7 +48,8 @@ export function googleClient(config: GoogleConfig, readOnly = false): CalendarAp
   }
 }
 
-const page = z.object({ items: z.array(z.unknown()), nextPageToken: z.string().optional() })
+const page = z.object({ items: z.array(z.unknown()).optional(), kind: z.string().optional(), nextPageToken: z.string().optional() })
+  .refine(p => p.items || p.kind === 'calendar#events' || p.kind === 'calendar#acl')
 
 export async function listAll(api: CalendarApi, path: string, filter: Record<string, string> = {}) {
   const query = new URLSearchParams(filter)
@@ -56,7 +57,7 @@ export async function listAll(api: CalendarApi, path: string, filter: Record<str
   const results: unknown[] = []
   for (;;) {
     const response = page.parse(await api('GET', path + '?' + query))
-    results.push(...response.items)
+    results.push(...response.items ?? [])
     const next = response.nextPageToken
     if (!next) return results
     if (tokens.has(next)) throw new Error('Repeated Google Calendar page')
@@ -93,7 +94,7 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     const id = calendars[doctor]
     const email = accounts[doctor]?.toLowerCase()
     if (!id || !/^[a-zA-Z0-9._-]+@group\.calendar\.google\.com$/.test(id) ||
-      (!email && !allowMissingReaders) || (email && (!z.email().safeParse(email).success || emails.has(email) || email === writer)) ||
+      (!email && !allowMissingReaders) || (email && (!z.email().safeParse(email).success || email.endsWith('@group.calendar.google.com') || emails.has(email) || email === writer)) ||
       targets.some(target => target.id.toLowerCase() === id.toLowerCase())) {
       throw new Error('Each member needs a distinct Google account and secondary calendar')
     }
@@ -121,16 +122,23 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     }
     const expected = new Set(emails)
     if (writer) expected.add(writer)
+    const editor = service && target.doctor !== service.ownerDoctor ? accounts[target.doctor]?.toLowerCase() : undefined
+    let self = false
     let manager: string | undefined
     for (const raw of await listAll(api, target.path + '/acl')) {
       const { role, scope } = rule.parse(raw)
       if (role === 'none') continue
       const account = scope.value?.toLowerCase()
-      if (scope.type !== 'user' || !account || !expected.delete(account) ||
-        (account === writer ? role !== 'writer' : role !== 'reader' && (role !== 'owner' || manager))) {
-        throw new Error('Unexpected Google calendar access')
+      if (scope.type !== 'user' || !account) throw new Error('Unexpected Google calendar access')
+      if (!self && role === 'owner' && account === target.id.toLowerCase()) {
+        self = true
+        continue
       }
-      if (role === 'owner') manager = account
+      if (!expected.delete(account)) throw new Error('Unexpected Google calendar account')
+      if (role === 'owner' && !manager && account !== writer) manager = account
+      else if (role !== (account === writer || account === editor ? 'writer' : 'reader')) {
+        throw new Error('Unexpected Google calendar role')
+      }
     }
     if ((!allowMissingReaders && expected.size) || (writer && expected.has(writer)) ||
       !manager || (owner && owner !== manager) || (dataOwner && dataOwner.toLowerCase() !== manager)) {

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { Team } from '../../shared/types.ts'
 import { checkTargets, googleClient, listAll, type CalendarApi, type GoogleConfig, type Target } from './api.ts'
 import type { CalendarEvent } from './events.ts'
+import { collectGoogleChanges, googleTime, rememberGoogleSlots, type Inbox, type Observed } from './inbox.ts'
 
 const remoteEvent = z.object({
   id: z.string(), etag: z.string().min(1).optional(),
@@ -12,8 +13,7 @@ const remoteEvent = z.object({
   attendees: z.array(z.unknown()).optional(), attendeesOmitted: z.boolean().optional(),
   summary: z.string().optional(), description: z.string().optional(),
   transparency: z.string().optional(), visibility: z.string().optional(),
-  start: z.object({ date: z.string().optional() }).optional(),
-  end: z.object({ date: z.string().optional() }).optional(),
+  start: googleTime.optional(), end: googleTime.optional(),
   reminders: z.object({ useDefault: z.boolean(), overrides: z.array(z.unknown()).optional() }).optional(),
   extendedProperties: z.object({ private: z.record(z.string(), z.string()).optional() }).optional()
 })
@@ -21,6 +21,7 @@ type Remote = z.infer<typeof remoteEvent>
 type Version = { id: string; etag: string }
 type Plan = {
   target: Target
+  observed: Observed[]
   changes: { event: CalendarEvent; current?: Version }[]
   reductions: { event: CalendarEvent; current: Version }[]
   stale: Version[]
@@ -56,7 +57,7 @@ function matches(item: Remote, event: CalendarEvent) {
 
 async function reconcile(api: CalendarApi, target: Target, events: CalendarEvent[]): Promise<Plan> {
   const desired = new Map(events.filter(e => e.doctor === target.doctor).map(e => [e.start, e]))
-  const plan: Plan = { target, changes: [], reductions: [], stale: [] }
+  const plan: Plan = { target, observed: [], changes: [], reductions: [], stale: [] }
   const seen = new Set<string>()
   const records = await listAll(api, target.path + '/events', {
     privateExtendedProperty: 'callweek=' + target.namespace, maxResults: '2500'
@@ -83,6 +84,7 @@ async function reconcile(api: CalendarApi, target: Target, events: CalendarEvent
     }
     seen.add(item.id)
     const current = { id: item.id, etag: item.etag }
+    plan.observed.push({ ...current, before: { start, end }, start: item.start, end: item.end })
     const event = desired.get(start)
     if (!event) plan.stale.push(current)
     else if (event.end < end) plan.reductions.push({ event, current })
@@ -113,18 +115,20 @@ async function publishPhase(api: CalendarApi, plans: Plan[], events: CalendarEve
       }
     }
   }
-  for (const { target, reductions, stale } of affected) {
+  for (const plan of affected) {
+    const { target, reductions, stale } = plan
     const check = await reconcile(api, target, events)
     const deferred = phase === 'changes' ? reductions : []
     if (check.changes.length || !sameVersions(stale, check.stale) ||
       !sameVersions(deferred.map(r => r.current), check.reductions.map(r => r.current))) {
       throw new Error('Google Calendar did not confirm the new coverage')
     }
+    plan.observed = check.observed
   }
 }
 
 export async function syncGoogle(
-  config: GoogleConfig, team: Team, events: CalendarEvent[], api: CalendarApi = googleClient(config)
+  config: GoogleConfig, team: Team, events: CalendarEvent[], api: CalendarApi = googleClient(config), inbox?: Inbox
 ): Promise<void> {
   if (!events.length || events.some((event, i) =>
     !Number.isSafeInteger(event.start) || !Number.isSafeInteger(event.end) || event.start >= event.end ||
@@ -135,14 +139,21 @@ export async function syncGoogle(
   const plans: Plan[] = []
   for (const target of targets) plans.push(await reconcile(api, target, events))
 
+  if (inbox) {
+    for (const plan of plans) await collectGoogleChanges(inbox, api, team, plan.target, plan.observed, events)
+  }
+
   await publishPhase(api, plans, events, 'changes')
   await publishPhase(api, plans, events, 'reductions')
-  for (const { target, stale } of plans) {
+  for (const plan of plans) {
+    const { target, stale } = plan
     if (!stale.length) continue
     for (const { id, etag } of stale) {
       await api('DELETE', target.path + '/events/' + id + '?sendUpdates=none', undefined, etag)
     }
     const check = await reconcile(api, target, events)
     if (check.changes.length || check.reductions.length || check.stale.length) throw new Error('Google Calendar cleanup is incomplete')
+    plan.observed = check.observed
   }
+  if (inbox) for (const plan of plans) rememberGoogleSlots(inbox.db, plan.target, plan.observed)
 }

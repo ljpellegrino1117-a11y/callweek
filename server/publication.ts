@@ -39,7 +39,11 @@ export function checkBinding(store:Store, config:BoundGoogleConfig | Omit<z.infe
 
 export function googleConfig(path:string) {
   if (statSync(dataPath(path)).mode & 0o077) throw new Error('Make the Google settings file private with mode 600.')
-  return authorized.parse(JSON.parse(readFileSync(path,'utf8')))
+  try {
+    return authorized.or(service).parse(JSON.parse(readFileSync(path,'utf8')))
+  } catch {
+    throw new Error('Google settings file is invalid.')
+  }
 }
 
 export function googleSettings({CALLWEEK_GOOGLE:path,CALLWEEK_SERVICE_B64:encoded}:NodeJS.ProcessEnv) {
@@ -107,18 +111,24 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
       const ready=store.released() && Object.values(target.accounts).every(Boolean)
       const ledger=ready ? store.current(now()).ledger : undefined
       const key=JSON.stringify([target.accounts,ledger?.requests.filter(r=>r.status==='approved').map(r=>r.id)])
-      if(!failures && checked===key && now()-checkedAt<3600_000) return
+      const interval=dedicated && ready ? 60_000 : 3600_000
+      if(!failures && checked===key && now()-checkedAt<interval) return
       if (!ledger) {
         await checkTargets(target,team,api ?? googleClient(target,true),true)
       } else {
         const events=projection(team,ledger,store.installed,now())
         const request=api ?? googleClient(target)
-        await send(target,team,events,(method,...args)=>{
-          if (method!=='GET' && 'clientEmail' in config && JSON.stringify(accounts(store,config))!==JSON.stringify(target.accounts)) {
+        const guard=()=>{
+          if (dedicated && JSON.stringify(accounts(store,config))!==JSON.stringify(target.accounts)) {
             throw new Error('Calendar addresses changed during sync')
           }
-          return request(method,...args)
-        })
+        }
+        await send(target,team,events,async (...args)=>{
+          guard()
+          const result=await request(...args)
+          guard()
+          return result
+        },dedicated ? { db:store.db, now } : undefined)
         lastSync=now()
       }
       checkedAt=now()

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { googleConfig, googleSettings, publisher } from '../server/publication.ts'
@@ -31,6 +31,17 @@ test('service settings bind to one private installation and only the owner sees 
   const encoded=(input:object)=>({CALLWEEK_SERVICE_B64:Buffer.from(JSON.stringify(input)).toString('base64')})
   const settings=googleSettings(encoded(service))
   assert.deepEqual(settings,service)
+  const dir=mkdtempSync(join(tmpdir(),'callweek-service-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const path=join(dir,'google.json')
+  writeFileSync(path,JSON.stringify(service),{mode:0o600})
+  assert.deepEqual(googleSettings({CALLWEEK_GOOGLE:path}),service)
+  await assert.rejects(authorize(path,store,async()=>{throw new Error('Unexpected consent')}),/Invalid/)
+  chmodSync(path,0o640)
+  assert.throws(()=>googleSettings({CALLWEEK_GOOGLE:path}),/600/)
+  chmodSync(path,0o600)
+  writeFileSync(path,JSON.stringify({...service,subject:'untrusted'}))
+  assert.throws(()=>googleSettings({CALLWEEK_GOOGLE:path}),/^Error: Google settings file is invalid\.$/)
   assert.throws(()=>googleSettings({...encoded(service),CALLWEEK_GOOGLE:'elsewhere'}),/one authorization/)
   for (const invalid of [{clientEmail:'person@example.org'},{refreshToken:'invalid'},{ownerEmail:null},{subject:'other'}]) {
     assert.throws(()=>googleSettings(encoded({...service,...invalid})),/^Error: Google settings for the service account are invalid\.$/)
