@@ -22,6 +22,8 @@ Restart and check **Account → Calendars**. During starting roster review the c
 
 Verify each address with that doctor. Give each non-owner **Make changes to events** on their own call calendar and **See all event details** on the others. The owner controls all three calendars. Callweek never grants access. After everyone confirms and enters their address, the publisher also requests `calendar.events`. It checks each calendar's owner, service writer and doctor permissions before syncing. Google's built-in owner entry for the calendar's own ID is allowed. Check the first successful sync against the app before relying on it.
 
+After the first sync, each person opens **Calendars** in Callweek on a computer. Choose **My shifts** and [add the calendar in Google](https://support.google.com/calendar/answer/37100?hl=en) using the verified account. An owner who already sees that calendar can simply turn it on. Check the handoff time on each device.
+
 ### Changes from Google
 
 After the first sync, the server checks the dedicated calendars about once a minute. A date or time change or deletion of a published shift goes to Callweek for review. Callweek restores the confirmed shift in Google while the team decides. A move of an all-day bar keeps any partial handoff times in the team's time zone. A timed edit uses the actual instants.

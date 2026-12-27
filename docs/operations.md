@@ -32,6 +32,12 @@ Add an array like this next to `team` in the private JSON. This example is compa
 3. Affected doctors respond to each request. The roster shows accepted changes. Approved periods that have already ended can post credits immediately. The app records the actual approval time.
 4. Once all items and requests are resolved, every member reviews and signs the same starting version. A change to the proposed roster requires fresh signatures. Posting hours alone preserves signatures. Check the confirmed version at `/review`.
 
+### Agreements made before setup
+
+When every item in the starting list was already agreed, the operator can call `Store.importAgreements` once on an untouched installation. Back up the database first. Supply the installation ID, the exact original setup, the organizer’s ID and a source note for each agreement. Check every period and return before importing. Keep uncertain items in the normal review process.
+
+The import records the actual import time and the organizer with no in-app votes. Completed periods earn credit. Each doctor still chooses **Turn on calendar sync** and **Confirm for Google Calendar** before the team can publish. Corrections go through the same approval process as other changes.
+
 ## Private hosting and devices
 
 Run one private process per practice with a distinct database, hostname and Google setup. Serve the app from the root of its hostname. Keep SQLite on a persistent local disk. Avoid network or cloud-synced folders. Keep the host clock accurate.

@@ -176,7 +176,7 @@ function DraftChanges({month}: {month:string}) {
 }
 
 export function Rail({ runs, month }: { runs: Span[]; month:string }) {
-  const { data: { now, team, actor, requests, reviewAvailable, startingDrafts }, open, view } = useDesk()
+  const { data: { now, team, actor, requests, reviewAvailable, startingDrafts, googleChanges }, open, view } = useDesk()
   const hasDrafts = reviewAvailable && !!startingDrafts?.length
   const index = runs.findIndex(r=>r.start<=now && now<r.end)
   const current = runs[index]
@@ -214,7 +214,7 @@ export function Rail({ runs, month }: { runs: Span[]; month:string }) {
         <button className="link" onClick={()=>open({page:'history',pending:true})}>{pending.length} pending<ChevronRight size={14}/></button>
       </div>
       {pending.length ? <Featured item={pending[0]}/> :
-        <p className="all-clear"><CircleCheck size={17}/> {reviewAvailable?'No pending requests':'All caught up'}</p>}
+        <p className="all-clear"><CircleCheck size={17}/> {reviewAvailable || googleChanges?.some(c=>c.review)?'No pending requests':'All caught up'}</p>}
       </>}
     </section>
   </aside>

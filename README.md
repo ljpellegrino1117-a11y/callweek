@@ -20,6 +20,8 @@ All demo data is fictional and held in memory. The demo ignores private database
 
 ## Use the calendar
 
+Open **How to use Callweek** from the sign-in page or your account for a [short guide](public/help.html). You can also visit `/help` on your team’s site.
+
 - **See who has call.** The month begins on Monday. Solid bars show the roster. Select a date to see exact handoffs, including the early morning inherited from the previous call day. Use the names below the calendar to filter the view.
 - **Request coverage.** Pick a day or use **New request**. Choose who is giving up call and who is taking it. Add a return now or leave it open. Each period must stay within a single original rotation week. Split longer trades using **Add shift**.
 - **Approve the same dates.** Submitting counts as your approval. A dashed proposal takes effect only after all affected doctors accept in the app. This applies to urgent requests too. Call the other doctor directly for urgent changes. The app does not send alerts or replace an employer’s handoff process.
@@ -53,7 +55,7 @@ Open [the private app](http://127.0.0.1:4381) on this computer. The default addr
 
 ### Google Calendar
 
-Follow the [private Google Calendar setup](docs/google.md) for ongoing updates. Team members can turn individual call calendars on and off in Google. The optional .ics download is a one-time snapshot. Adding it alongside a Google calendar can produce duplicates.
+Follow the [private Google Calendar setup](docs/google.md) for ongoing updates. With the dedicated service account, edits on your own call calendar appear under **History → Google changes**. Review the times and send a request. The confirmed schedule stays in place until everyone involved agrees. The optional .ics download is a one-time snapshot. Adding it alongside a Google calendar can produce duplicates.
 
 ## Development
 
