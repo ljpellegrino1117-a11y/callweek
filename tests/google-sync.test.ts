@@ -1,9 +1,13 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { calendarEvents, syncGoogle, type CalendarApi, type GoogleConfig } from '../server/google.ts'
 import { checkTargets } from '../server/google/api.ts'
+import { listGoogleChanges, resolveGoogleChange } from '../server/google/inbox.ts'
 import { publisher } from '../server/publication.ts'
-import { createDatabase } from '../server/store.ts'
+import { createDatabase, openDatabase } from '../server/store.ts'
 import type { Team } from '../shared/types.ts'
 
 const team: Team = {
@@ -29,13 +33,13 @@ const events = (split = start + week) => calendarEvents(team, [
 
 type Item = {
   id: string; etag: string; summary: string
-  start: { date: string }; end: { date: string }
+  start: { date?: string; dateTime?: string }; end: { date?: string; dateTime?: string }
   transparency: string; visibility: string; reminders: { useDefault: boolean }
   extendedProperties: { private: { callweek: string; startMs: string; endMs: string } }
   attendees?: unknown[]
 }
 
-function fake() {
+function fake(dedicated = false) {
   const acl = Object.values(config.accounts).map((value, i) => ({
     role: i === 0 ? 'owner' : 'reader', scope: { type: 'user', value }
   }))
@@ -43,6 +47,7 @@ function fake() {
   for (const id of Object.values(config.calendars)) data.set(id, [])
   const state = {
     writes: [] as string[], failAt: 0, reads: 0, primary: false, calendars: 0,
+    additions: [] as unknown[], transform: (rules: typeof acl) => rules,
     acl, missWrite: false, stale: false, disconnect: false, concurrent: false,
     a: data.get(config.calendars.a)!, b: data.get(config.calendars.b)!, c: data.get(config.calendars.c)!
   }
@@ -68,12 +73,23 @@ function fake() {
       const page = params.get('pageToken')
       assert.ok(!page || page === 'p+2')
       if (kind === 'acl') {
-        const rules = calendar === config.calendars.c ? state.acl : acl
+        const base = calendar === config.calendars.c ? state.acl : acl
+        const editor = config.accounts[calendar.split('@')[0]]
+        const roles = dedicated ? base.map(r => r.role === 'reader' && r.scope.value === editor
+          ? { ...r, role: 'writer' } : r) : base
+        const rules = state.transform([{ role: 'owner', scope: { type: 'user', value: calendar } }, ...roles])
         return page ? { items: rules.slice(1) } : { items: rules.slice(0, 1), nextPageToken: 'p+2' }
       }
       assert.equal(kind, 'events')
-      assert.equal(params.get('privateExtendedProperty'), 'callweek=' + config.namespace)
       state.reads++
+      if (params.has('q')) {
+        assert.ok(dedicated)
+        assert.equal(params.get('q'), 'On call')
+        assert.ok(params.get('timeMin') && params.get('timeMax'))
+        assert.doesNotMatch(params.get('fields')!, /email|description/)
+        return calendar === config.calendars.a ? { items: state.additions } : { kind: 'calendar#events' }
+      }
+      assert.equal(params.get('privateExtendedProperty'), 'callweek=' + config.namespace)
       return page ? { items: structuredClone(items) } : { items: [], nextPageToken: 'p+2' }
     }
     assert.equal(kind, 'events')
@@ -118,8 +134,8 @@ function pendingRoster(t: TestContext) {
   return store
 }
 
-test('service account checks only metadata until everyone signs and each account has reader access', async t => {
-  const { state, api } = fake()
+test('service account checks only metadata until everyone signs and each account has the right role', async t => {
+  const { state, api } = fake(true)
   const readers = state.acl.splice(1, 2, writer)
   const store = pendingRoster(t)
   let now = start
@@ -153,6 +169,18 @@ test('service account checks only metadata until everyone signs and each account
   assert.equal(pub.status().status, 'current')
   assert.equal(pub.status().calendars.length, 3)
   assert.ok(state.writes.length)
+  const reads = state.reads
+  const original = state.a[0].start.date!
+  state.a[0].start = { date: state.a[0].end.date! }
+  state.a[0].end = { date: new Date(Date.parse(state.a[0].start.date!) + week).toISOString().slice(0, 10) }
+  now += 59_999
+  await pub.refresh()
+  assert.equal(state.reads, reads)
+  now++
+  await pub.refresh()
+  assert.equal(pub.status().status, 'current')
+  assert.equal(listGoogleChanges(store.db).length, 1)
+  assert.equal(state.a[0].start.date, original)
   const writes = state.writes.length
   store.setCalendarAddress('b', 'changed@example.org')
   await pub.refresh()
@@ -162,7 +190,7 @@ test('service account checks only metadata until everyone signs and each account
 })
 
 test('service account rejects swapped targets, owner conflicts, missing writer and unauthorized sharing before event access', async () => {
-  const { api, state } = fake()
+  const { api, state } = fake(true)
   const target = { ...service, accounts: config.accounts }
   const [owner, b, c] = state.acl
   for (const invalid of [
@@ -186,7 +214,7 @@ test('service account rejects swapped targets, owner conflicts, missing writer a
 })
 
 test('full permissions do not release a draft and an address change during reconciliation stops the write', async t => {
-  const { state, api } = fake()
+  const { state, api } = fake(true)
   state.acl.push(writer)
   const store = pendingRoster(t)
   for (const id of ['b', 'c']) {
@@ -384,4 +412,174 @@ test('invalid mapping, primary calendar, broken coverage, guests or unsafe ACL p
   state.b[0].attendees = [{ email: 'outside@example.org' }]
   await assert.rejects(sync(events(start + week - 60_000)))
   assert.equal(state.writes.length, 2)
+})
+
+test('only the target itself may have an extra owner rule, and each doctor edits only their calendar', async () => {
+  const { state, api } = fake(true)
+  state.acl.push(writer)
+  const credentials = { ...service, accounts: config.accounts }
+  await checkTargets(credentials, team, api)
+  for (const transform of [
+    (rules: typeof state.acl) => [...rules, rules[0]],
+    (rules: typeof state.acl) => [...rules, { role: 'owner', scope: { type: 'user', value: config.calendars.c } }],
+    (rules: typeof state.acl) => rules.map(r => r.role === 'reader' ? { ...r, role: 'writer' } : r),
+    (rules: typeof state.acl) => rules.map(r => r.scope.value === config.accounts.b ? { ...r, role: 'reader' } : r),
+    (rules: typeof state.acl) => rules.map((r, i) => i ? r : { ...r, role: 'writer' })
+  ]) {
+    state.transform = transform
+    await assert.rejects(checkTargets(credentials, team, api))
+    await assert.rejects(checkTargets(credentials, team, api, true))
+  }
+  assert.equal(state.reads, 0)
+})
+
+function liveFixture(t: TestContext) {
+  const { state, api } = fake(true)
+  state.acl.push(writer)
+  const dir = mkdtempSync(join(tmpdir(), 'calendar-inbox-'))
+  const file = join(dir, 'calendar.sqlite')
+  let store = createDatabase(file, {team, review: []}, start)
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }) })
+  const sync = (plan = events(), provider = api) => syncGoogle({ ...service, accounts: config.accounts },
+    team, plan, provider, { db: store.db, now: () => start })
+  return {
+    state, api, sync, changes: () => listGoogleChanges(store.db),
+    get db() { return store.db },
+    restart() { store.close(); store = openDatabase(file) }
+  }
+}
+
+test('all-day moves retain a weekend handoff and survive failed restoration, restart and deletion without repeats', async t => {
+  const inbox = liveFixture(t)
+  const { state, sync, changes } = inbox
+  const friday = start + week - 60 * 3_600_000
+  const plan = events(friday)
+  assert.deepEqual(changes(), [])
+  assert.equal(inbox.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='google_changes'").get(), undefined)
+  await sync(plan)
+  assert.deepEqual(changes(), [])
+  const id = state.b[0].id
+  state.b[0].start = { date: '2031-02-08' }
+  state.b[0].etag = '"moved"'
+  state.stale = true
+  await assert.rejects(sync(plan), /412/)
+  const [move] = changes()
+  assert.equal(move.doctor, 'b')
+  assert.equal(move.detectedAt, start)
+  assert.deepEqual(move.before, { start: friday, end: start + 2 * week })
+  assert.deepEqual(move.after, { start: friday + 86_400_000, end: start + 2 * week })
+  assert.equal(resolveGoogleChange(inbox.db, move.id, 'b', start + 1, 'request'), true)
+  assert.equal(resolveGoogleChange(inbox.db, move.id, 'c', start + 2), false)
+  inbox.restart()
+  state.stale = false
+  await sync(plan)
+  assert.equal(state.b[0].start.date, plan[1].startDate)
+  assert.equal(state.b[0].id, id)
+  assert.deepEqual(changes(), [{ ...move, resolution: { actor: 'b', at: start + 1, requestId: 'request' } }])
+  state.b.pop()
+  state.disconnect = true
+  await assert.rejects(sync(plan), /lost response/)
+  state.disconnect = false
+  inbox.restart()
+  await sync(plan)
+  await sync(plan)
+  assert.notEqual(state.b[0].id, id)
+  assert.equal(changes().length, 2)
+  const deletion = changes()[0]
+  assert.deepEqual(deletion.before, move.before)
+  assert.equal(deletion.after, undefined)
+  assert.equal(resolveGoogleChange(inbox.db, deletion.id, 'b', start + 3), true)
+  assert.deepEqual(changes()[0].resolution, { actor: 'b', at: start + 3 })
+  assert.equal(resolveGoogleChange(inbox.db, 'missing', 'b', start), false)
+  assert.throws(() => inbox.db.exec('DELETE FROM google_changes'), /Append only/)
+  assert.throws(() => inbox.db.exec('UPDATE google_resolutions SET entry=NULL'), /Append only/)
+})
+
+test('a resized all-day bar that collapses a partial shift uses handoff times without blocking other calendars', async t => {
+  const { state, sync, changes } = liveFixture(t)
+  const before = { start: start + 3_600_000, end: start + 25 * 3_600_000 }
+  const plan = calendarEvents(team, [
+    { doctor: 'a', ...before }, { doctor: 'b', start: before.end, end: start + week }
+  ])
+  await sync(plan)
+  assert.equal(state.a[0].end.date, '2031-02-05')
+  state.a[0].end = { date: '2031-02-04' }
+  state.a[0].etag = '"resized"'
+  state.b[0].summary = 'manual edit'
+  await sync(plan)
+  assert.equal(state.a[0].end.date, '2031-02-05')
+  assert.equal(state.b[0].summary, plan[1].summary)
+  await sync(plan)
+  assert.equal(changes().length, 1)
+  assert.deepEqual(changes()[0].before, before)
+  assert.deepEqual(changes()[0].after, { start, end: start + 86_400_000 })
+})
+
+test('timed edits are captured by revision and a concurrent edit must be seen before repair', async t => {
+  const { state, sync, changes, api } = liveFixture(t)
+  await sync()
+  const event = state.a[0]
+  event.start = { dateTime: '2031-02-03T13:45:00Z' }
+  event.end = { dateTime: '2031-02-05T07:15:00-06:00' }
+  event.etag = '"first"'
+  await assert.rejects(sync(events(), async (...args) => {
+    if (args[0] === 'PATCH') {
+      assert.equal(args[3], event.etag)
+      event.start = { dateTime: '2031-02-03T14:15:00Z' }
+      event.etag = '"second"'
+      throw new Error('412')
+    }
+    return api(...args)
+  }), /412/)
+  await sync()
+  await sync()
+  assert.deepEqual(changes().map(r => r.after), [
+    { start: start + 75 * 60_000, end: start + 2 * 86_400_000 + 15 * 60_000 },
+    { start: start + 45 * 60_000, end: start + 2 * 86_400_000 + 15 * 60_000 }
+  ])
+  assert.equal(state.a[0].start.date, '2031-02-03')
+})
+
+test('only explicit new On call markers enter the inbox, without importing personal details or changing originals', async t => {
+  const { state, sync, changes } = liveFixture(t)
+  const marker = {
+    id: 'manual', summary: 'On call', status: 'confirmed', organizer: { self: true, email: 'private@example.org' },
+    start: { date: '2031-02-10' }, end: { date: '2031-02-11' }, description: 'private details'
+  }
+  state.additions = [marker, { ...marker, id: 'timed',
+    start: { dateTime: '2031-02-10T17:00:00Z' }, end: { dateTime: '2031-02-10T18:30:00Z' }
+  }, ...[{ summary: 'On call today' }, { organizer: { self: false } }, { attendees: [{}] },
+    { status: 'cancelled' }, { recurringEventId: 'another' }, { recurrence: ['daily'] },
+    { eventType: 'focusTime' }, { attendeesOmitted: true }].map((patch, i) => ({ ...marker, id: 'other' + i, ...patch }))]
+  const original = structuredClone(state.additions)
+  await sync()
+  await sync()
+  assert.equal(changes().length, 2)
+  assert.deepEqual(changes().map(c => c.after), [
+    { start: start + week + 4 * 3_600_000, end: start + week + 5.5 * 3_600_000 },
+    { start: start + week, end: start + week + 86_400_000 }
+  ])
+  assert.ok(changes().every(c => !c.before && c.doctor === 'a'))
+  assert.doesNotMatch(JSON.stringify(changes()), /@|private|manual|description|summary/)
+  assert.deepEqual(state.additions, original)
+  state.additions = []
+  await sync()
+  assert.equal(changes().length, 2)
+  assert.deepEqual(state.writes, ['POST', 'POST'])
+})
+
+test('outbound schedule changes, retries and rolling projections do not generate Google requests', async t => {
+  const { sync, state, changes } = liveFixture(t)
+  await sync()
+  const revised = events(start + week - 12 * 3_600_000)
+  state.disconnect = true
+  await assert.rejects(sync(revised))
+  state.disconnect = false
+  await sync(revised)
+  state.a[0].summary = 'cosmetic only'
+  await sync(revised)
+  const next = calendarEvents(team, [{ doctor: 'c', start: start + 2 * week, end: start + 3 * week }])
+  await sync(next)
+  await sync(next)
+  assert.deepEqual(changes(), [])
 })

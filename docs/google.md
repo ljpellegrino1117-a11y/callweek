@@ -8,7 +8,7 @@ Choose one connection per installation. Run a single publisher. Keep all private
 
 1. Have one doctor create a separate private secondary Google calendar for each doctor. Name each one **Callweek · Firstname**, using the first word of that person's display name. These names must be distinct. Use the team's time zone. Keep public, group and organization access off. Copy each calendar ID ending in `@group.calendar.google.com` from **Integrate calendar**.
 2. Enable the Calendar API in a dedicated Google Cloud project. Create a service account with no project roles or domain-wide delegation. Give it **Make changes to events** on these calendars alone. Leave sharing management with the owner. If using the [ACL API](https://developers.google.com/workspace/calendar/api/v3/reference/acl/insert), set `sendNotifications=false` to suppress invitations.
-3. Store `CALLWEEK_SERVICE_B64` as a private server secret. Use standard Base64 of one UTF-8 JSON object with the fields below. Base64 provides no confidentiality. Protect the key like a password. Leave `CALLWEEK_GOOGLE` unset.
+3. Save the UTF-8 JSON object below outside the project on a private persistent volume. Use mode `600` and set `CALLWEEK_GOOGLE` to its absolute path. Keep the file out of build uploads, logs and shell history. If file storage is unavailable, use a private server secret named `CALLWEEK_SERVICE_B64` containing the standard Base64 of the same JSON. Use only one setting. Base64 provides no confidentiality.
 
 | Field | Value |
 |---|---|
@@ -20,7 +20,15 @@ Choose one connection per installation. Run a single publisher. Keep all private
 
 Restart and check **Account → Calendars**. During starting roster review the connection uses only `calendar.calendars.readonly` and `calendar.acls.readonly` to verify calendar names, time zones and permissions. No events are read or written during review. The owner sees their configured address. Each other doctor enters their own Google account email in Callweek.
 
-Verify each address with that doctor before sharing all call calendars with them as a reader who can see event details. Callweek never grants access. Any sharing change needs a separate check by the owner. After roster release and address entry, the publisher also requests `calendar.events`. It checks the owner, service writer and all reader permissions before syncing. Check the first successful sync against the app before relying on it.
+Verify each address with that doctor. Give each non-owner **Make changes to events** on their own call calendar and **See all event details** on the others. The owner controls all three calendars. Callweek never grants access. After everyone confirms and enters their address, the publisher also requests `calendar.events`. It checks each calendar's owner, service writer and doctor permissions before syncing. Google's built-in owner entry for the calendar's own ID is allowed. Check the first successful sync against the app before relying on it.
+
+### Changes from Google
+
+After the first sync, the server checks the dedicated calendars about once a minute. A date or time change or deletion of a published shift goes to Callweek for review. Callweek restores the confirmed shift in Google while the team decides. A move of an all-day bar keeps any partial handoff times in the team's time zone. A timed edit uses the actual instants.
+
+To request a new shift in Google, add a single event named exactly **On call** to your own call calendar. Leave guests and repeats off. All-day requests start and end at the team's handoff time. After the request appears in Callweek, you can remove this marker in Google. Callweek leaves the original marker untouched.
+
+The inbox records the source calendar's doctor, times and detection date. A calendar edit cannot identify the actual editor or approve changes. The team must still approve coverage changes in Callweek. If Google is unavailable, use Callweek and contact the covering doctor directly for an urgent change.
 
 ## Desktop OAuth
 
