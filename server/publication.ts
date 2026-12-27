@@ -3,6 +3,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { z } from 'zod'
 import { schedule } from './domain.ts'
 import { calendarEvents, syncGoogle } from './google.ts'
+import { checkTargets, googleClient, type CalendarApi, type GoogleConfig } from './google/api.ts'
 import { dataPath, type Store } from './store.ts'
 import type { Ledger, Publication, Team } from '../shared/types.ts'
 
@@ -15,22 +16,46 @@ const googleSchema = z.strictObject({
 })
 
 const authorized = googleSchema.extend({installationId:z.uuid(),refreshToken:z.string().min(1)})
-export type BoundGoogleConfig = z.infer<typeof authorized>
+const service = authorized.pick({installationId:true,namespace:true,calendars:true}).extend({
+  ownerDoctor:z.string().min(1), ownerEmail:z.email().toLowerCase(),
+  clientEmail:z.email().toLowerCase().endsWith('.iam.gserviceaccount.com'), privateKey:z.string().min(1)
+})
+export type BoundGoogleConfig = z.infer<typeof authorized> | z.infer<typeof service>
 export const authorizationInput = googleSchema.or(authorized)
 
-export function checkBinding(store:Store, config:Pick<BoundGoogleConfig,'installationId'|'accounts'|'calendars'>) {
+export function checkBinding(store:Store, config:BoundGoogleConfig | Omit<z.infer<typeof authorized>,'refreshToken'>) {
   if (config.installationId!==store.installationId) throw new Error('Google settings belong to a different installation.')
   const doctors=store.setup.team.doctors
-  for (const mapping of [config.accounts,config.calendars]) {
+  if ('ownerDoctor' in config && !doctors.some(d=>d.id===config.ownerDoctor)) {
+    throw new Error('Google settings must name an owner on this roster.')
+  }
+  const mappings='accounts' in config ? [config.accounts,config.calendars] : [config.calendars]
+  for (const mapping of mappings) {
     if (Object.keys(mapping).length!==doctors.length || doctors.some(d=>!Object.hasOwn(mapping,d.id))) {
       throw new Error('Google settings must match this roster’s doctor IDs.')
     }
   }
 }
 
-export function googleConfig(path:string):BoundGoogleConfig {
+export function googleConfig(path:string) {
   if (statSync(dataPath(path)).mode & 0o077) throw new Error('Make the Google settings file private with mode 600.')
   return authorized.parse(JSON.parse(readFileSync(path,'utf8')))
+}
+
+export function googleSettings({CALLWEEK_GOOGLE:path,CALLWEEK_SERVICE_B64:encoded}:NodeJS.ProcessEnv) {
+  if (path && encoded) throw new Error('Google settings must use only one authorization method.')
+  if (!encoded) return path ? googleConfig(path) : undefined
+  try {
+    return service.parse(JSON.parse(Buffer.from(z.base64().parse(encoded),'base64').toString('utf8')))
+  } catch {
+    throw new Error('Google settings for the service account are invalid.')
+  }
+}
+
+function accounts(store:Store, config:z.infer<typeof service>) {
+  return Object.fromEntries(store.setup.team.doctors.map(({id})=>[
+    id, store.calendarAddress(id) ?? (id===config.ownerDoctor ? config.ownerEmail : '')
+  ]))
 }
 
 export function projection(team:Team, ledger:Ledger, installed:number, now:number) {
@@ -42,42 +67,62 @@ export function projection(team:Team, ledger:Ledger, installed:number, now:numbe
   return calendarEvents(team,schedule(team,ledger,start,end))
 }
 
-type PublisherOptions={store:Store;demo:boolean;now:()=>number;config?:BoundGoogleConfig;send?:typeof syncGoogle}
+type PublisherOptions={store:Store;demo:boolean;now:()=>number;config?:BoundGoogleConfig;send?:typeof syncGoogle;api?:CalendarApi}
 
-export function publisher({store,demo,now,config,send=syncGoogle}:PublisherOptions) {
+export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherOptions) {
   if (demo && config) throw new Error('Demo mode cannot publish to Google.')
   if (config) checkBinding(store,config)
   const team=store.setup.team
-  let posted='', lastSync:number|null=null, retryAt=0, failures=0
+  const dedicated=config && 'clientEmail' in config
+  let checked='', checkedAt=0, lastSync:number|null=null, retryAt=0, failures=0
   let pending: Promise<void> | undefined
   let dirty=false, stopping=false
   const calendars=config ? team.doctors.map(d=>({
     doctor:d.id, url:'https://calendar.google.com/calendar/r?cid='+encodeURIComponent(config.calendars[d.id])
   })) : []
   function status():Publication {
-    const connected=config && store.released()
+    const connected=config && store.released() && (!dedicated || (lastSync!==null && !failures))
+    let message:string|undefined
+    if (failures) message=dedicated
+      ? 'Couldn’t verify Google sync. Ask the organizer to check calendar access and team addresses.'
+      : 'Calendar update delayed. Check the team schedule here.'
+    else if (dedicated && !connected) message=checked
+      ? 'Private Google calendars connected. Sync starts after roster approval and verified team sharing.'
+      : 'Checking access to private Google calendars…'
     return {
       mode:demo?'demo':connected?'google':'off',
-      status:!connected?'disabled':failures?'error':pending || !lastSync?'queued':'current',
-      lastSync,
-      calendars:connected && lastSync!==null?calendars:[],
-      message:failures?'Calendar update delayed. Check the team schedule here.':undefined
+      status:failures?'error':!connected?'disabled':pending || !lastSync?'queued':'current',
+      lastSync,message,
+      calendars:connected && lastSync!==null && !failures?calendars:[]
     }
   }
   async function refresh() {
-    if(stopping || !config || !store.released() || now()<retryAt) return
+    if(stopping || !config || (!dedicated && !store.released()) || now()<retryAt) return
     if(pending) {
       dirty=true
       return pending
     }
     const publish=async()=>{
-      const {ledger}=store.current(now())
-      const key=ledger.requests.filter(r=>r.status==='approved').map(r=>r.id).join(',')
-      if(!failures && lastSync && posted===key && now()-lastSync<3600_000) return
-      const events=projection(team,ledger,store.installed,now())
-      await send(config,team,events)
-      lastSync=now()
-      posted=key
+      const target:GoogleConfig='clientEmail' in config ? {...config,accounts:accounts(store,config)} : config
+      const ready=store.released() && Object.values(target.accounts).every(Boolean)
+      const ledger=ready ? store.current(now()).ledger : undefined
+      const key=JSON.stringify([target.accounts,ledger?.requests.filter(r=>r.status==='approved').map(r=>r.id)])
+      if(!failures && checked===key && now()-checkedAt<3600_000) return
+      if (!ledger) {
+        await checkTargets(target,team,api ?? googleClient(target,true),true)
+      } else {
+        const events=projection(team,ledger,store.installed,now())
+        const request=api ?? googleClient(target)
+        await send(target,team,events,(method,...args)=>{
+          if (method!=='GET' && 'clientEmail' in config && JSON.stringify(accounts(store,config))!==JSON.stringify(target.accounts)) {
+            throw new Error('Calendar addresses changed during sync')
+          }
+          return request(method,...args)
+        })
+        lastSync=now()
+      }
+      checkedAt=now()
+      checked=key
       failures=0
     }
     const flush=async()=>{

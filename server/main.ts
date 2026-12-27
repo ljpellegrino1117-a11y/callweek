@@ -4,7 +4,7 @@ import { buildApp } from './app.ts'
 import { demo } from './demo.ts'
 import { openHosted } from './hosted.ts'
 import { openDatabase } from './store.ts'
-import { googleConfig } from './publication.ts'
+import { googleSettings } from './publication.ts'
 
 async function main() {
   process.umask(0o077)
@@ -18,7 +18,8 @@ async function main() {
   if (!Number.isInteger(port) || port<1024 || port>65535) throw new Error('Use a port between 1024 and 65535.')
   if (!existsSync(resolve(dist,'index.html'))) throw new Error('Run npm run build first.')
   if (!example && !process.env.CALLWEEK_DB) throw new Error('Set CALLWEEK_DB to an initialized private database.')
-  const config = !example && process.env.CALLWEEK_GOOGLE ? googleConfig(process.env.CALLWEEK_GOOGLE) : undefined
+  const config = example ? undefined : googleSettings(process.env)
+  delete process.env.CALLWEEK_SERVICE_B64
   const store = hosted ? openHosted({
     demo:example, origin, file:process.env.CALLWEEK_DB,
     mount:process.env.RAILWAY_VOLUME_MOUNT_PATH, seed:process.env.CALLWEEK_SEED_GZ

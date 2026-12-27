@@ -1,6 +1,9 @@
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { calendarEvents, syncGoogle, type CalendarApi, type GoogleConfig } from '../server/google.ts'
+import { checkTargets } from '../server/google/api.ts'
+import { publisher } from '../server/publication.ts'
+import { createDatabase } from '../server/store.ts'
 import type { Team } from '../shared/types.ts'
 
 const team: Team = {
@@ -39,7 +42,7 @@ function fake() {
   const data = new Map<string, Item[]>()
   for (const id of Object.values(config.calendars)) data.set(id, [])
   const state = {
-    writes: [] as string[], failAt: 0, reads: 0, primary: false,
+    writes: [] as string[], failAt: 0, reads: 0, primary: false, calendars: 0,
     acl, missWrite: false, stale: false, disconnect: false, concurrent: false,
     a: data.get(config.calendars.a)!, b: data.get(config.calendars.b)!, c: data.get(config.calendars.c)!
   }
@@ -57,6 +60,11 @@ function fake() {
     const items = data.get(calendar)
     assert.ok(items)
     if (method === 'GET') {
+      if (!kind) {
+        state.calendars++
+        const doctor = team.doctors.find(d => config.calendars[d.id] === calendar)!
+        return { id: calendar, summary: 'Callweek · ' + doctor.name, timeZone: team.zone }
+      }
       const page = params.get('pageToken')
       assert.ok(!page || page === 'p+2')
       if (kind === 'acl') {
@@ -91,8 +99,116 @@ function fake() {
     if (state.disconnect) throw new Error('lost response')
     return next
   }
-  return { state, sync: (plan = events(), credentials = config) => syncGoogle(credentials, team, plan, api) }
+  return { state, api, sync: (plan = events(), credentials = config) => syncGoogle(credentials, team, plan, api) }
 }
+
+const service = {
+  namespace: config.namespace, calendars: config.calendars, ownerDoctor: 'a', ownerEmail: config.accounts.a,
+  clientEmail: 'publisher@sample.iam.gserviceaccount.com', privateKey: 'fixture'
+}
+const writer = { scope: { type: 'user', value: service.clientEmail }, role: 'writer' }
+
+function pendingRoster(t: TestContext) {
+  const store = createDatabase(':memory:', {team, review: [{
+    id: 'prior', title: 'Prior swap', detail: '', draft: {
+      kind: 'trade', note: '', legs: [{ from: 'a', to: 'b', start, end: start + week }]
+    }
+  }]}, start)
+  t.after(() => store.close())
+  return store
+}
+
+test('service account checks only metadata until everyone signs and each account has reader access', async t => {
+  const { state, api } = fake()
+  const readers = state.acl.splice(1, 2, writer)
+  const store = pendingRoster(t)
+  let now = start
+  const pub = publisher({store, now: () => now, demo: false, api, config: {...service, installationId: store.installationId}})
+  assert.match(pub.status().message!, /Checking/)
+  await pub.refresh()
+  assert.equal(state.calendars, 3)
+  assert.equal(pub.status().lastSync, null)
+  assert.match(pub.status().message!, /connected/)
+  assert.doesNotMatch(JSON.stringify(pub.status()), /@|fixture|%40/)
+  await pub.refresh()
+  assert.equal(state.calendars, 3)
+  store.omit('a', 'prior', 0, 'Keep rotation', now)
+  for (const actor of ['a', 'b']) store.sign(actor, 1, now)
+  store.setPassword('b', 'fixture')
+  store.setCalendarAddress('b', config.accounts.b)
+  await pub.refresh()
+  store.sign('c', 1, now)
+  await pub.refresh()
+  assert.equal(state.reads, 0)
+  store.setPassword('c', 'fixture')
+  store.setCalendarAddress('c', config.accounts.c)
+  await pub.refresh()
+  assert.equal(pub.status().status, 'error')
+  assert.deepEqual(pub.status().calendars, [])
+  assert.equal(state.reads, 0)
+  assert.deepEqual(state.writes, [])
+  state.acl.push(...readers)
+  now += 15_000
+  await pub.refresh()
+  assert.equal(pub.status().status, 'current')
+  assert.equal(pub.status().calendars.length, 3)
+  assert.ok(state.writes.length)
+  const writes = state.writes.length
+  store.setCalendarAddress('b', 'changed@example.org')
+  await pub.refresh()
+  assert.equal(pub.status().status, 'error')
+  assert.deepEqual(pub.status().calendars, [])
+  assert.equal(state.writes.length, writes)
+})
+
+test('service account rejects swapped targets, owner conflicts, missing writer and unauthorized sharing before event access', async () => {
+  const { api, state } = fake()
+  const target = { ...service, accounts: config.accounts }
+  const [owner, b, c] = state.acl
+  for (const invalid of [
+    [owner, b, c], [b, c, writer], [owner, b, c, { ...writer, role: 'reader' }],
+    [{...owner, role: 'reader'}, {...b, role: 'owner'}, c, writer],
+    [owner, b, c, writer, { scope: { type: 'default', value: '' }, role: 'reader' }],
+    [owner, b, c, writer, { scope: { type: 'user', value: 'other@example.org' }, role: 'reader' }]
+  ]) {
+    state.acl.splice(0, state.acl.length, ...invalid)
+    await assert.rejects(checkTargets(target, team, api, true))
+    await assert.rejects(syncGoogle(target, team, events(), api))
+  }
+  state.acl.splice(0, state.acl.length, owner, b, c, writer)
+  const { a: first, b: second } = config.calendars
+  await assert.rejects(syncGoogle({ ...target, calendars: { ...config.calendars, a: second, b: first } }, team, events(), api))
+  await assert.rejects(syncGoogle({ ...target, accounts: { ...target.accounts, a: 'other@example.org' } }, team, events(), api))
+  await assert.rejects(syncGoogle({ ...target, accounts: { ...target.accounts, c: target.accounts.b } }, team, events(), api))
+  await assert.rejects(syncGoogle(target, { ...team, zone: 'America/New_York' }, events(), api))
+  assert.equal(state.reads, 0)
+  assert.deepEqual(state.writes, [])
+})
+
+test('full permissions do not release a draft and an address change during reconciliation stops the write', async t => {
+  const { state, api } = fake()
+  state.acl.push(writer)
+  const store = pendingRoster(t)
+  for (const id of ['b', 'c']) {
+    store.setPassword(id, 'fixture')
+    store.setCalendarAddress(id, config.accounts[id])
+  }
+  const pub = publisher({store, now: () => start, demo: false, config: {...service, installationId: store.installationId},
+    api: async (...args) => {
+      if (args[1].includes('/events') && !state.reads) store.setCalendarAddress('b', 'changed@example.org')
+      return api(...args)
+    }
+  })
+  await pub.refresh()
+  assert.equal(state.reads, 0)
+  assert.match(pub.status().message!, /connected/)
+  store.omit('a', 'prior', 0, 'Keep rotation', start)
+  for (const actor of ['a', 'b', 'c']) store.sign(actor, 1, start)
+  await pub.refresh()
+  assert.ok(state.reads)
+  assert.equal(pub.status().status, 'error')
+  assert.deepEqual(state.writes, [])
+})
 
 test('Google events are transparent and quiet, read back after writes and unchanged on retry', async () => {
   const { state, sync } = fake()

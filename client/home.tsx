@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ArrowUpRight, CalendarCheck, CalendarPlus, ChevronRight, CircleCheck, Clock3, Download, History, LockKeyhole, LogOut, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
-import type { Entry, Request, Span } from '../shared/types.ts'
+import type { Entry, Publication, Request, Span } from '../shared/types.ts'
 import { activate, calendarAddress, login, message, saveCalendarAddress } from './api.ts'
 import { doctor, firstName, stagedLegs, waitingFor } from './model.ts'
 import { newTrade, requestTitle } from './trades.ts'
@@ -223,12 +223,16 @@ const publicationStatus = {
   disabled:'Google Calendar is off', queued:'Waiting to sync', current:'Synced with Google', error:'Google sync delayed',
 }
 
+function calendarStatus(pub:Publication) {
+  return pub.status==='disabled' && pub.message ? 'Google Calendar setup' : publicationStatus[pub.status]
+}
+
 export function Footer({ refresh }: { refresh: ()=>void }) {
   const { data: { now, team, publication, demo }, open } = useDesk()
   return <footer>
     <button className={'link '+(publication.status==='error'?'danger':'')} onClick={()=>open({page:'calendars'})}>
       {demo?<LockKeyhole size={14}/>:<CalendarCheck size={15}/>}
-      {demo?'Demo · Fictional schedule':publicationStatus[publication.status]}
+      {demo?'Demo · Fictional schedule':calendarStatus(publication)}
     </button>
     <button className="link" onClick={refresh} title={stamp(now,team)}>
       <RefreshCw size={13}/>As of {timeAt(now,team)} {shortZone(team,now)}
@@ -299,6 +303,7 @@ export function Calendars() {
   const address=!demo && pub.mode==='off' && <CalendarAddress key={actor} actor={actor}/>
   if (reviewAvailable) return <>
     <h3>Starting roster under review</h3>
+    {pub.message && <p className={pub.status==='error'?'danger':''}>{pub.message}</p>}
     <p>Calendar downloads are available once the team confirms the starting roster.</p>
     {address}
     <a className="secondary wide" href="/review">Review starting roster<ChevronRight size={17}/></a>
@@ -306,12 +311,12 @@ export function Calendars() {
   return <>
     <h3>Google Calendar</h3>
     <p className={pub.status==='error'?'danger':''}>
-      {pub.mode==='demo'?'Demo calendars are offline.':publicationStatus[pub.status]}
+      {pub.mode==='demo'?'Demo calendars are offline.':calendarStatus(pub)}
       {pub.lastSync!==null && <small>Last sync · {stamp(pub.lastSync,team)}</small>}
     </p>
     {address}
     {pub.message && <p>{pub.message}</p>}
-    {pub.mode==='google' && <>
+    {pub.calendars.length>0 && <>
       <p>Add each private calendar once using the account it was shared with. Select any combination in Google Calendar. Device updates can lag behind approvals.</p>
       <div className="list">
         {pub.calendars.filter(c=>c.url.startsWith('https://')).map(c=>

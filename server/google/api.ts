@@ -1,15 +1,15 @@
-import { OAuth2Client } from 'google-auth-library'
+import { JWT, OAuth2Client } from 'google-auth-library'
 import { z } from 'zod'
 import type { Team } from '../../shared/types.ts'
 
 export type GoogleConfig = {
-  clientId: string
-  clientSecret: string
-  refreshToken: string
   namespace: string
   calendars: Record<string, string>
   accounts: Record<string, string>
-}
+} & (
+  | { clientId: string; clientSecret: string; refreshToken: string }
+  | { clientEmail: string; privateKey: string; ownerDoctor: string; ownerEmail: string }
+)
 
 export const googleScopes = [
   'https://www.googleapis.com/auth/calendar.events.owned',
@@ -21,12 +21,18 @@ export type CalendarApi = (
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: object, etag?: string
 ) => Promise<unknown>
 
-export function googleClient(config: GoogleConfig): CalendarApi {
-  const auth = new OAuth2Client({
-    clientId: config.clientId, clientSecret: config.clientSecret,
-    transporterOptions: { timeout: 15_000, redirect: 'error' }
-  })
-  auth.setCredentials({ refresh_token: config.refreshToken })
+export function googleClient(config: GoogleConfig, readOnly = false): CalendarApi {
+  const transporterOptions = { timeout: 15_000, redirect: 'error' } as const
+  let auth: OAuth2Client
+  if ('clientEmail' in config) {
+    const scopes = ['calendar.calendars.readonly', 'calendar.acls.readonly']
+    if (!readOnly) scopes.push('calendar.events')
+    auth = new JWT({ email: config.clientEmail, key: config.privateKey, transporterOptions,
+      scopes: scopes.map(s => 'https://www.googleapis.com/auth/' + s) })
+  } else {
+    auth = new OAuth2Client({ clientId: config.clientId, clientSecret: config.clientSecret, transporterOptions })
+    auth.setCredentials({ refresh_token: config.refreshToken })
+  }
   return async (method, path, body, etag) => {
     try {
       const response = await auth.request({
@@ -63,52 +69,71 @@ const calendar = z.object({
   id: z.string(), accessRole: z.string(), primary: z.boolean().optional(),
   deleted: z.boolean().optional(), dataOwner: z.string().optional()
 })
+const secondary = z.object({ id: z.string(), timeZone: z.string(), summary: z.string(), dataOwner: z.string().optional() })
 const rule = z.object({
   role: z.string(), scope: z.object({ type: z.string(), value: z.string().optional() })
 })
 
 export type Target = { doctor: string; id: string; path: string; namespace: string }
 
-export async function checkTargets(config: GoogleConfig, team: Team, api: CalendarApi) {
+export async function checkTargets(config: GoogleConfig, team: Team, api: CalendarApi, preflight = false) {
   const { namespace, accounts, calendars } = config
+  const service = 'clientEmail' in config ? config : undefined
+  const writer = service?.clientEmail.toLowerCase()
+  const allowMissingReaders = !!service && preflight
+  let owner = service?.ownerEmail.toLowerCase()
   const targets: Target[] = []
   const emails = new Set<string>()
   if (typeof namespace !== 'string' || !/^[\w-]{1,128}$/.test(namespace) || !accounts || !calendars ||
-    [accounts, calendars].some(map => Object.keys(map).length !== team.doctors.length)) {
+    [accounts, calendars].some(map => Object.keys(map).length !== team.doctors.length) ||
+    (service && (!writer || !owner || accounts[service.ownerDoctor]?.toLowerCase() !== owner))) {
     throw new Error('Invalid Google Calendar configuration')
   }
   for (const { id: doctor } of team.doctors) {
     const id = calendars[doctor]
     const email = accounts[doctor]?.toLowerCase()
     if (!id || !/^[a-zA-Z0-9._-]+@group\.calendar\.google\.com$/.test(id) ||
-      !email || !z.email().safeParse(email).success || emails.has(email) ||
+      (!email && !allowMissingReaders) || (email && (!z.email().safeParse(email).success || emails.has(email) || email === writer)) ||
       targets.some(target => target.id.toLowerCase() === id.toLowerCase())) {
       throw new Error('Each member needs a distinct Google account and secondary calendar')
     }
-    emails.add(email)
+    if (email) emails.add(email)
     targets.push({ doctor, id, path: 'calendars/' + encodeURIComponent(id), namespace })
   }
 
-  let owner: string | undefined
-  for (const target of targets) {
-    const entry = calendar.parse(await api('GET', 'users/me/calendarList/' + encodeURIComponent(target.id)))
-    if (entry.id !== target.id || entry.primary || entry.deleted || entry.accessRole !== 'owner') {
-      throw new Error('Expected an owned secondary Google calendar')
+  const names = new Set<string>()
+  for (const [i, target] of targets.entries()) {
+    let dataOwner: string | undefined
+    if (service) {
+      const entry = secondary.parse(await api('GET', target.path))
+      const label = 'Callweek · ' + team.doctors[i].name.split(/\s/)[0]
+      if (entry.id !== target.id || entry.timeZone !== team.zone || entry.summary !== label || names.has(label)) {
+        throw new Error('Google calendar name, ID or time zone does not match the roster')
+      }
+      names.add(label)
+      dataOwner = entry.dataOwner
+    } else {
+      const entry = calendar.parse(await api('GET', 'users/me/calendarList/' + encodeURIComponent(target.id)))
+      if (entry.id !== target.id || entry.primary || entry.deleted || entry.accessRole !== 'owner') {
+        throw new Error('Expected an owned secondary Google calendar')
+      }
+      dataOwner = entry.dataOwner
     }
     const expected = new Set(emails)
+    if (writer) expected.add(writer)
     let manager: string | undefined
     for (const raw of await listAll(api, target.path + '/acl')) {
       const { role, scope } = rule.parse(raw)
       if (role === 'none') continue
       const account = scope.value?.toLowerCase()
       if (scope.type !== 'user' || !account || !expected.delete(account) ||
-        (role !== 'reader' && (role !== 'owner' || manager))) {
-        throw new Error('Calendar sharing must be limited to one owner and team readers')
+        (account === writer ? role !== 'writer' : role !== 'reader' && (role !== 'owner' || manager))) {
+        throw new Error('Unexpected Google calendar access')
       }
       if (role === 'owner') manager = account
     }
-    if (expected.size || !manager || (owner && owner !== manager) ||
-      (entry.dataOwner && entry.dataOwner.toLowerCase() !== manager)) {
+    if ((!allowMissingReaders && expected.size) || (writer && expected.has(writer)) ||
+      !manager || (owner && owner !== manager) || (dataOwner && dataOwner.toLowerCase() !== manager)) {
       throw new Error('Calendar owner or readers do not match the configured team')
     }
     owner = manager

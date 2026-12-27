@@ -2,7 +2,27 @@
 
 Callweek publishes approved assignments to one shared Google calendar per doctor. Each team member can display any combination alongside their personal calendar. The app shows the agreed schedule even if Google or a phone has fallen behind.
 
-## Connect an installation
+Choose one connection per installation. Run a single publisher. Keep all private settings outside the project.
+
+## Dedicated service account
+
+1. Have one doctor create a separate private secondary Google calendar for each doctor. Name each one **Callweek · Firstname**, using the first word of that person's display name. These names must be distinct. Use the team's time zone. Keep public, group and organization access off. Copy each calendar ID ending in `@group.calendar.google.com` from **Integrate calendar**.
+2. Enable the Calendar API in a dedicated Google Cloud project. Create a service account with no project roles or domain-wide delegation. Give it **Make changes to events** on these calendars alone. Leave sharing management with the owner. If using the [ACL API](https://developers.google.com/workspace/calendar/api/v3/reference/acl/insert), set `sendNotifications=false` to suppress invitations.
+3. Store `CALLWEEK_SERVICE_B64` as a private server secret. Use standard Base64 of one UTF-8 JSON object with the fields below. Base64 provides no confidentiality. Protect the key like a password. Leave `CALLWEEK_GOOGLE` unset.
+
+| Field | Value |
+|---|---|
+| `installationId` | UUID from `SELECT uuid FROM installation` in this installation's database |
+| `namespace` | A unique stable ID generated once for these calendars |
+| `calendars` | Object mapping every doctor ID to that doctor's secondary calendar ID |
+| `ownerDoctor` and `ownerEmail` | The owning doctor's ID and primary Google email |
+| `clientEmail` and `privateKey` | The service account email and its PEM private key, preserving line breaks |
+
+Restart and check **Account → Calendars**. During starting roster review the connection uses only `calendar.calendars.readonly` and `calendar.acls.readonly` to verify calendar names, time zones and permissions. No events are read or written during review. The owner sees their configured address. Each other doctor enters their own Google account email in Callweek.
+
+Verify each address with that doctor before sharing all call calendars with them as a reader who can see event details. Callweek never grants access. Any sharing change needs a separate check by the owner. After roster release and address entry, the publisher also requests `calendar.events`. It checks the owner, service writer and all reader permissions before syncing. Check the first successful sync against the app before relying on it.
+
+## Desktop OAuth
 
 1. Choose one team member to own **all** the call calendars. In that Google account, create a new secondary calendar for each doctor. Give each a clear name and use the team's time zone. Keep public, organization and group access off. [Share each calendar](https://support.google.com/calendar/answer/37082?hl=en) directly with every other team member as a reader who can see event details. Check the addresses before sharing. Google may email recipients when you share. Callweek never changes sharing rules.
 2. In each calendar's settings, copy the ID under **Integrate calendar**. Use the ID ending in `@group.calendar.google.com`. In Google Cloud, enable the Calendar API and configure an [OAuth desktop client](https://developers.google.com/identity/protocols/oauth2/native-app) for the owner.
@@ -35,4 +55,4 @@ The [three OAuth scopes](https://developers.google.com/workspace/calendar/api/au
 - A normal week shows Monday through Sunday as an [available all-day event](https://developers.google.com/workspace/calendar/api/v3/reference/events). The description retains the real Monday handoff time, time zone and UTC offsets. Partial-day titles show both clock times. Adjacent assignments for the same person share a bar. Proposals, votes, reasons and hour balances stay in Callweek.
 - Publication starts at a fixed Monday before setup and extends to a Monday about 18 months ahead. Keep the namespace, doctor IDs and calendar mapping stable. Each run checks [ownership](https://developers.google.com/workspace/calendar/api/v3/reference/calendarList) and [sharing](https://developers.google.com/workspace/calendar/api/v3/reference/acl) before writing. Readers see details through calendar permissions. No guests or publisher reminders are added.
 - The publisher checks [private event markers](https://developers.google.com/workspace/calendar/api/guides/extended-properties) and IDs, uses [version checks](https://developers.google.com/workspace/calendar/api/guides/version-resources) for edits and removals, and reads changes back before removing superseded entries in the published range. Other events stay untouched. A handoff can appear on both calendars briefly during a transfer. If sync fails, check the app's schedule and last sync time, resolve any access issue and let the publisher retry. Google confirmation does not prove a phone refreshed.
-- To pause publishing, unset `CALLWEEK_GOOGLE` and restart the server. Previously published entries remain. The signed-in [iCalendar](https://www.rfc-editor.org/rfc/rfc5545) download is a private snapshot. Imported copies do not receive future corrections. Avoid importing a snapshot alongside the shared calendars.
+- To pause publishing, unset `CALLWEEK_SERVICE_B64` or `CALLWEEK_GOOGLE` and restart the server. Previously published entries remain. The signed-in [iCalendar](https://www.rfc-editor.org/rfc/rfc5545) download is a private snapshot. Imported copies do not receive future corrections. Avoid importing a snapshot alongside the shared calendars.

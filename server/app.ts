@@ -33,6 +33,11 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
   }
   const { team, review } = store.setup
   const pub = publisher({store, demo, now, config, send})
+  const ownerEmail=(id:string)=>config && 'ownerDoctor' in config && id===config.ownerDoctor ? config.ownerEmail : null
+  function checkAddress(id:string,email:string) {
+    const owner=ownerEmail(id)
+    if (owner && email!==owner) throw new RuleError('Use the Google account that owns the call calendars.')
+  }
   const app = Fastify({ bodyLimit: 32_768, requestTimeout: 20_000 })
   app.addHook('preClose',pub.close)
   const secure = base.protocol === 'https:'
@@ -74,6 +79,7 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
     const {user,code,password,email}=activationSchema.parse(req.body)
     const denied = () => res.code(401).send({error:'Check your username and invitation code. The code may have expired or been used.'})
     if (!store.invited(user,code,now())) return denied()
+    checkAddress(user,email)
     const hash=await makeVerifier(password)
     const token=store.activate(user,code,hash,email,now(),req.cookies[session])
     return token ? signedIn(res,token) : denied()
@@ -150,11 +156,13 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
     area.get('/api/calendar-address',async (req,res)=>{
       const actor=req.headers['x-callweek-actor']
       if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
-      return {email:store.calendarAddress(req.member)}
+      return {email:store.calendarAddress(req.member) ?? ownerEmail(req.member)}
     })
     area.post('/api/calendar-address',async req=>{
       const {email}=calendarAddressSchema.parse(req.body)
+      checkAddress(req.member,email)
       store.setCalendarAddress(req.member,email)
+      if (config && 'clientEmail' in config) void pub.refresh()
       return {ok:true}
     })
     area.get('/account',async (req,res)=>res.type('text/html').send(accountPage(store,req.member)))

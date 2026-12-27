@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { googleConfig, publisher } from '../server/publication.ts'
+import { googleConfig, googleSettings, publisher } from '../server/publication.ts'
+import { buildApp } from '../server/app.ts'
 import { authorize } from '../server/authorize.ts'
 import { createDatabase } from '../server/store.ts'
 import type { GoogleConfig } from '../server/google.ts'
@@ -19,6 +20,42 @@ const config:GoogleConfig={
   accounts:{a:'a@example.org',b:'b@example.org'}
 }
 const start=Date.parse('2030-01-07T12:00Z')
+
+test('service settings bind to one private installation and only the owner sees the default address',async t=>{
+  const store=createDatabase(':memory:',setup,start)
+  const service={
+    ownerDoctor:'a',ownerEmail:config.accounts.a,calendars:config.calendars,
+    clientEmail:'publisher@sample.iam.gserviceaccount.com',privateKey:'sample-key',
+    namespace:config.namespace,installationId:store.installationId
+  }
+  const encoded=(input:object)=>({CALLWEEK_SERVICE_B64:Buffer.from(JSON.stringify(input)).toString('base64')})
+  const settings=googleSettings(encoded(service))
+  assert.deepEqual(settings,service)
+  assert.throws(()=>googleSettings({...encoded(service),CALLWEEK_GOOGLE:'elsewhere'}),/one authorization/)
+  for (const invalid of [{clientEmail:'person@example.org'},{refreshToken:'invalid'},{ownerEmail:null},{subject:'other'}]) {
+    assert.throws(()=>googleSettings(encoded({...service,...invalid})),/^Error: Google settings for the service account are invalid\.$/)
+  }
+  const now=()=>start
+  assert.throws(()=>publisher({store,demo:true,config:settings,now}),/cannot publish/)
+  assert.throws(()=>publisher({store,demo:false,config:{...service,installationId:'wrong'},now}),/different installation/)
+  assert.throws(()=>publisher({store,demo:false,config:{...service,ownerDoctor:'missing'},now}),/name an owner/)
+  const host='call.example.org',origin='https://'+host
+  const {app}=await buildApp({store,now,origin,demo:false,config:settings})
+  t.after(async()=>{await app.close();store.close()})
+  const cookie=(actor:string)=>'__Host-cw_team='+store.startSession(actor,start)
+  const url='/api/calendar-address'
+  const owner=cookie('a'),other=cookie('b')
+  assert.deepEqual((await app.inject({url,headers:{host,cookie:owner}})).json(),{email:service.ownerEmail})
+  assert.deepEqual((await app.inject({url,headers:{host,cookie:other}})).json(),{email:null})
+  assert.equal((await app.inject({url,method:'POST',headers:{host,origin,cookie:owner,'x-callweek-actor':'a'},
+    payload:{email:'wrong@example.org'}})).statusCode,409)
+  assert.equal(store.calendarAddress('a'),null)
+  for(const path of ['/api/state','/api/export']){
+    const result=await app.inject({url:path,headers:{host,cookie:other}})
+    assert.equal(result.statusCode,200)
+    assert.doesNotMatch(result.body,/@|%40|sample-key|serviceaccount|ownerEmail/)
+  }
+})
 
 test('credentials for one installation cannot publish or renew on another with the same doctor IDs',async t=>{
   const first=createDatabase(':memory:',setup,start)
