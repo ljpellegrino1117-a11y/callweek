@@ -120,7 +120,7 @@ footer .link { min-height: 44px; gap: 6px; font-weight: 400; font-size: .86rem; 
 .draft-label { margin-right: .28em; }
 .strip.draft svg { display: none; }
 @container (max-width: 96px) {
-  .draft-label { display: none; }
+  .draft-label, .strip-time { display: none; }
   .strip.draft svg { display: block; margin-inline-end: 2px; }
 }
 @container (max-width: 34px) {
@@ -131,8 +131,10 @@ footer .link { min-height: 44px; gap: 6px; font-weight: 400; font-size: .86rem; 
   .strip-label svg { display: none; }
 }
 @container (max-width: 65px) {
-  .strip-label { justify-content: center; padding-inline: 0; }
-  .strip-name, .strip-time { display: none; }
+  .strip .strip-label { justify-content: center; padding-inline: 1px; }
+}
+@container (max-width: 2.4rem) {
+  .strip-name { display: none; }
   .strip-short { display: inline; }
 }
 .legend, .legend-key, .calendar-foot { display: flex; align-items: center; }

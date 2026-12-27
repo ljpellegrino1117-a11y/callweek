@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Temporal } from '@js-temporal/polyfill'
 import type { Span, Team } from '../../shared/types.ts'
+import { barPeriod } from '../../shared/calendar.ts'
 
 type Shift = Pick<Span, 'doctor' | 'start' | 'end'>
 
@@ -48,7 +49,7 @@ export function calendarEvents(team: Team, spans: Span[]): CalendarEvent[] {
     return {
       ...shift,
       startDate: dutyDate(first).toString(),
-      endDate: dutyDate(local(shift.end - 1)).add({ days: 1 }).toString(),
+      endDate: dutyDate(local(barPeriod(shift, team).end - 1)).add({ days: 1 }).toString(),
       summary: name + ' · ' + title,
       description: [team.name, 'From ' + describe(first), 'Until ' + describe(finish), team.zone].join('\n')
     }

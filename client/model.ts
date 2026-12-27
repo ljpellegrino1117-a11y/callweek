@@ -1,4 +1,5 @@
 import type { Balance, Doctor, Leg, Request, Snapshot, Span, Team } from '../shared/types.ts'
+import { barPeriod } from '../shared/calendar.ts'
 import { at, day, minutes, timeAt, weekStart, type Day, type Period } from './time.ts'
 
 export const doctor = (team: Team, id: string) => team.doctors.find(d => d.id===id)!
@@ -46,6 +47,16 @@ export function continuous(spans: Span[]) {
   return runs
 }
 
+export function callDay(date: Day, team: Team, spans: Span[]) {
+  const runs = continuous(spans)
+  function boundary(day: Day) {
+    const usual = at(day,team)
+    const carry = runs.find(s=>s.start<usual && usual<s.end)
+    return carry && barPeriod(carry,team).end===usual ? carry.end : usual
+  }
+  return {start:boundary(date), end:boundary(date.add({days:1}))}
+}
+
 type Review = Pick<Snapshot,'reviewAvailable' | 'startingDrafts'>
 
 export function stagedLegs(review: Review, period?: Period) {
@@ -80,6 +91,7 @@ export function calendarWeeks(month: string, team: Team, spans: Span[], requests
   const staged = stagedLegs(review).map(({leg})=>asSpan(leg))
   for (const span of continuous(staged)) periods.push({span,kind:'draft'})
   const all = periods.filter(p => !hidden.includes(p.span.doctor))
+    .map(p=>({...p,bar:barPeriod(p.span,team)}))
   return Array.from({length:count},(_,row)=>{
     const base = row*7
     const week = days.slice(base,base+7)
@@ -88,8 +100,8 @@ export function calendarWeeks(month: string, team: Team, spans: Span[], requests
     const visible = week.map((date,col)=>({
       date, start: slots[base+col], end:slots[base+col+1], col:col+1,
     })).filter(d => d.date.month===first.month)
-    for (const {span,kind} of all) {
-      const parts = visible.filter(s => intersects(s, span))
+    for (const {span,kind,bar} of all) {
+      const parts = visible.filter(s => intersects(s,bar))
       const left=parts[0],right=parts.at(-1)
       if (!left || !right) continue
       let lane=lanes.findIndex(end=>end<left.col)

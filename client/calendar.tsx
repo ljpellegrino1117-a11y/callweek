@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { ArrowLeftRight, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, PencilLine, Plus } from 'lucide-react'
 import type { Span } from '../shared/types.ts'
-import { calendarWeeks, doctor, firstName, initials, intersects, stagedLegs, type Band } from './model.ts'
+import { barPeriod } from '../shared/calendar.ts'
+import { calendarWeeks, callDay, doctor, firstName, initials, intersects, stagedLegs, type Band } from './model.ts'
 import { at, canBrowse, clock, dateLabel, day, duration, monthOf, moveMonth, shortZone, timeAt, when, zoned, type Day } from './time.ts'
 import { newTrade } from './trades.ts'
 import { Intervals, Name, Route, useDesk } from './ui.tsx'
@@ -91,7 +92,7 @@ export function Calendar({ month, spans, move }: MonthProps) {
     <div className="calendar-foot">
       {team.firstHandoff!==undefined && firstDate && first.toString()<firstDate
         ? <p>The schedule starts {when(team.firstHandoff,team)}.</p>
-        : <p>Call days start at {clock(team.handoff)} ({team.zone.replaceAll('_',' ')}). Select a date for exact times.</p>}
+        : <p>Call days usually start at {clock(team.handoff)} ({team.zone.replaceAll('_',' ')}). Select a date for exact times.</p>}
       <button className="link" onClick={()=>open({page:'calendars'})}><CalendarPlus size={16}/>Calendars</button>
     </div>
   </section>
@@ -123,17 +124,18 @@ export function DayReview({ date, spans }: { date: Day; spans?: Span[] }) {
   const { data, open, view } = useDesk()
   const { team, requests, actor, reviewAvailable } = data
   if (!spans) return <p role="status">Loading coverage…</p>
-  const start = at(date,team)
+  const {start,end} = callDay(date,team,spans)
   if (team.firstHandoff!==undefined && start<team.firstHandoff) return <p>The schedule starts {when(team.firstHandoff,team)}.</p>
-  const end = at(date.add({days:1}),team)
   const midnight = date.toZonedDateTime(team.zone).epochMilliseconds
   const previous = spans.filter(s=>intersects(s,{start:midnight,end:start}))
   const coverage = spans.filter(s=>intersects(s,{start,end}))
-  const drafts = stagedLegs(data,{start,end})
+  const slot = { start:at(date,team), end:at(date.add({days:1}),team) }
+  const shown = (leg: Pick<Span,'start'|'end'>)=>intersects(barPeriod(leg,team),slot)
+  const drafts = stagedLegs(data,slot).filter(({leg})=>shown(leg))
   const pending = requests.filter(r=>{
     if (r.status!=='pending') return false
     const before = requests.find(p=>p.id===r.targetId)
-    return [...r.legs,...(before?.legs??[])].some(l=>intersects(l,{start,end}))
+    return [...r.legs,...(before?.legs??[])].some(shown)
   })
   function detail(span: Span, early = false) {
     const part = { start:Math.max(span.start,early?midnight:start), end:Math.min(span.end,early?start:end) }
@@ -164,20 +166,20 @@ export function DayReview({ date, spans }: { date: Day; spans?: Span[] }) {
         <Intervals legs={[leg]}/>
       </div>)}
     </>}
-    <h4>{reviewAvailable?'Draft roster':'Confirmed'} from {clock(team.handoff)}</h4>
+    <h4>{reviewAvailable?'Draft roster':'Confirmed'} from {timeAt(start,team)}</h4>
     <div className="intervals">{coverage.map(s=>detail(s))}</div>
     {pending.length>0 && <>
       <h4>Proposed changes</h4>
       <div className="list">{pending.map(r=><button className="row" key={r.id} onClick={()=>open({page:'request',id:r.id})}>
         <span>
           {r.kind==='cancel'?'Pending cancellation':r.kind==='correction'?'Pending correction':'Proposed coverage'}
-          {r.legs.filter(l=>intersects(l,{start,end})).map((l,i)=><span key={i} className="line"><Route from={l.from} to={l.to}/> · {duration(l)}</span>)}
+          {r.legs.filter(shown).map((l,i)=><span key={i} className="line"><Route from={l.from} to={l.to}/> · {duration(l)}</span>)}
         </span>
         <ChevronRight size={17}/>
       </button>)}</div>
     </>}
     {previous.length>0 && <>
-      <h4>Before {clock(team.handoff)}</h4>
+      <h4>Before {timeAt(start,team)}</h4>
       <p className="hint">These hours belong to the previous call day.</p>
       <div className="intervals">{previous.map(s=>detail(s,true))}</div>
     </>}
