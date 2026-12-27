@@ -69,7 +69,10 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
   })
   await app.register(cookie)
   await app.register(rateLimit, {global:false})
-  if (dist) await app.register(serveStatic,{root:dist,cacheControl:false})
+  if (dist) {
+    await app.register(serveStatic,{root:dist,cacheControl:false})
+    app.get('/help',(_,res)=>res.sendFile('help.html'))
+  }
   app.get('/api/session', async ():Promise<Entry> => ({demo,doctors:demo?team.doctors:[]}))
   function signedIn(res: FastifyReply, token: string) {
     res.setCookie(session,token,{...flags,maxAge:12*3600})

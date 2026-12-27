@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowUpRight, CalendarCheck, CalendarPlus, ChevronRight, CircleCheck, Clock3, Download, History, LockKeyhole, LogOut, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, CalendarCheck, CalendarPlus, ChevronRight, CircleCheck, CircleHelp, Clock3, Download, History, LockKeyhole, LogOut, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import type { Entry, Publication, Request, Span } from '../shared/types.ts'
 import { activate, calendarAddress, login, message, saveCalendarAddress } from './api.ts'
 import { doctor, firstName, stagedLegs, waitingFor } from './model.ts'
@@ -94,6 +94,7 @@ export function SignIn({ entry }: { entry: Entry }) {
         }}>
         {joining?'Already set up? Sign in':'Set up account'}
       </button>}
+      {!entry.demo && <a href="/help" className="link wide"><CircleHelp size={16}/>How to use Callweek</a>}
     </section>
   </main>
 }
@@ -254,6 +255,7 @@ export function Account({ signOut }: { signOut: ()=>void }) {
     </div>
     <div className="list">
       <button className="row" onClick={()=>open({page:'calendars'})}><span className="inline"><CalendarPlus/>Calendars</span><ChevronRight/></button>
+      {!demo && <a className="row" href="/help"><span className="inline"><CircleHelp/>How to use Callweek</span><ChevronRight/></a>}
       {(reviewAvailable || syncConfirmation) && <a className="row" href="/review">
         <span className="inline"><ShieldCheck/>{reviewAvailable?'Review starting roster':<SyncLabel/>}</span><ChevronRight/>
       </a>}
@@ -312,6 +314,7 @@ export function Calendars() {
     {pub.message && <p className={pub.status==='error'?'danger':''}>{pub.message}</p>}
     {reviewAvailable && <p>Calendar downloads are available once the team confirms the starting roster.</p>}
     {address}
+    <a className="link wide" href="/help#google">How to connect Google Calendar</a>
     <a className="secondary wide" href="/review">{reviewAvailable?'Review starting roster':<SyncLabel/>}<ChevronRight size={17}/></a>
   </>
   return <>
@@ -323,14 +326,15 @@ export function Calendars() {
     {address}
     {pub.message && <p>{pub.message}</p>}
     {pub.calendars.length>0 && <>
-      <p>Add each private calendar once using the account it was shared with. Select any combination in Google Calendar. Device updates can lag behind approvals.</p>
+      <p>On a computer, click your name to add your shifts to Google Calendar. Sign in with the email you gave your team.</p>
       <div className="list">
-        {pub.calendars.filter(c=>c.url.startsWith('https://')).map(c=>
+        {pub.calendars.filter(c=>c.url.startsWith('https://')).sort((a,b)=>Number(b.doctor===actor)-Number(a.doctor===actor)).map(c=>
           <a className="row" key={c.doctor} href={c.url} target="_blank" rel="noreferrer">
-            <Name id={c.doctor} full/><ArrowUpRight size={17}/>
+            <Name id={c.doctor} full/><span className="inline">{c.doctor===actor && 'My shifts'}<ArrowUpRight size={17}/></span>
           </a>)}
       </div>
     </>}
+    {!demo && <a className="link wide" href="/help#google">How to connect Google Calendar</a>}
     <h4>Download a copy</h4>
     <p>Each .ics file is a one-time copy. It won’t receive future changes.</p>
     <div className="list">

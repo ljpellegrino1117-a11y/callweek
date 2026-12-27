@@ -54,12 +54,14 @@ export function useCalendar() {
         setRuns(next)
         const id = params.current.get('review')
         const request = params.current.get('request')
+        const open = params.current.get('open')
         if (id && fresh.reviewAvailable) {
           const initial = await draft(id)
           if (ignore) return
           setStack([{page:'compose',initial:{...initial.draft,draftId:id}}])
         } else if (request) setStack([{page:'request',id:request}])
-        if (id || request) {
+        else if (open==='calendars' || open==='history' || open==='hours') setStack([{page:open}])
+        if (id || request || open) {
           params.current = new URLSearchParams()
           history.replaceState(null,'',location.pathname)
         }
