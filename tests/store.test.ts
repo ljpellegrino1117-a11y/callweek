@@ -68,3 +68,51 @@ test('a draft has no effect, and a changed starting schedule needs current signo
   assert.throws(()=>store.command('one','late',action,anchor))
   assert.equal(store.release()?.version,4)
 })
+
+test('prior agreements import atomically, credit past coverage once and survive reopen',t=>{
+  const path=mkdtempSync(join(tmpdir(),'callweek-prior-'))
+  const file=join(path,'test.sqlite')
+  const first={id:'first',title:'First day',detail:'Check time',draft:trade.proposal}
+  const next={...first,id:'next',draft:{...trade.proposal,
+    legs:[{from:'one',to:'two',start:anchor+24*hr,end:anchor+48*hr}]}}
+  const initial={...setup,review:[first,next]}
+  const now=anchor+24*hr
+  let store=createDatabase(file,initial,now)
+  t.after(()=>{store.close();rmSync(path,{recursive:true,force:true})})
+  const batch={setup:initial,installationId:store.installationId,organizer:'one',
+    notes:{first:'Previously agreed on Monday.',next:'Previously agreed on Tuesday.'}}
+  assert.throws(()=>store.importAgreements({...batch,installationId:crypto.randomUUID()},now),/does not match/)
+  assert.throws(()=>store.importAgreements({...batch,setup:{...setup,review:[first,{...next,draft:first.draft}]}},now),/does not match/)
+  assert.throws(()=>store.importAgreements({...batch,notes:{first:'Incomplete'}},now),/source note/)
+  assert.throws(()=>store.importAgreements({...batch,organizer:'outside'},now),/organizer/)
+  assert.equal(store.current(now).version,0)
+  assert.equal(store.importAgreements(batch,now),1)
+  const state=store.current(now)
+  assert.equal(state.ledger.credits.length,1)
+  assert.deepEqual(balances(state.ledger),[{debtor:'one',creditor:'two',minutes:1440}])
+  assert.deepEqual(state.ledger.requests.map(r=>r.note),Object.values(batch.notes))
+  assert.deepEqual(state.ledger.history.map(e=>e.event),['imported','imported','credited'])
+  assert.deepEqual(store.allSignoffs(),[])
+  store.close()
+  store=openDatabase(file)
+  assert.throws(()=>store.importAgreements(batch,now),/untouched/)
+  assert.deepEqual(store.current(now),state)
+  assert.equal(store.current(anchor+48*hr).ledger.credits.length,2)
+  assert.equal(store.current(anchor+49*hr).ledger.credits.length,2)
+})
+
+test('a conflict rolls back every imported shift and existing decisions prevent import',t=>{
+  const first={id:'first',title:'First day',detail:'Check time',draft:trade.proposal}
+  const next={...first,id:'next'}
+  const initial={...setup,review:[first,next]}
+  const store=createDatabase(':memory:',initial,anchor)
+  t.after(()=>store.close())
+  const batch={setup:initial,installationId:store.installationId,organizer:'one',notes:{first:'By phone',next:'By text'}}
+  const pristine=store.current(anchor)
+  assert.throws(()=>store.importAgreements(batch,anchor+24*hr),/overlaps/)
+  assert.deepEqual(store.current(anchor+24*hr),pristine)
+  store.omit('one','first',0,'No shift change',anchor)
+  assert.throws(()=>store.importAgreements(batch,anchor),/untouched/)
+  assert.equal(store.omissions().length,1)
+  assert.deepEqual(store.current(anchor).ledger,pristine.ledger)
+})

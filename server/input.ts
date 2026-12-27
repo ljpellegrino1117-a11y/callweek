@@ -72,6 +72,13 @@ export const setupSchema = z.strictObject({
 
 export type Setup = z.infer<typeof setupSchema>
 
+export const importSchema = z.strictObject({
+  installationId:z.uuid(), organizer:key, setup:setupSchema,
+  notes:z.record(key,z.string().trim().min(1).max(600))
+})
+
+export type AgreementImport = z.infer<typeof importSchema>
+
 export function monthRange(zone: string, now: number, month?: string) {
   const first = month ? Temporal.PlainDate.from(month + '-01')
     : Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).toPlainDate().with({day: 1})

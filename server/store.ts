@@ -2,9 +2,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { closeSync, existsSync, mkdirSync, openSync, realpathSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { Action, Ledger } from '../shared/types.ts'
-import { setupSchema, type Setup } from './input.ts'
-import { accrue, apply, RuleError } from './domain.ts'
+import { importSchema, setupSchema, type AgreementImport, type Setup } from './input.ts'
+import { accrue, apply, importAgreements, RuleError } from './domain.ts'
 
 const schema = `
   CREATE TABLE installation (id INTEGER PRIMARY KEY CHECK(id=1), setup TEXT NOT NULL, installed INTEGER NOT NULL, uuid TEXT NOT NULL);
@@ -140,6 +141,24 @@ export class Store {
     return this.write(() => this.update(now))
   }
 
+  importAgreements(input: AgreementImport, now: number) {
+    const batch = importSchema.parse(input)
+    return this.write(() => {
+      const row = this.db.prepare('SELECT uuid, setup FROM installation').get()
+      if (row?.uuid!==batch.installationId || !isDeepStrictEqual(batch.setup,readRow(row.setup))) {
+        throw new RuleError('The installation or starting schedule does not match.')
+      }
+      if (!Number.isSafeInteger(now) || now<this.installed) throw new RuleError('Invalid import time.')
+      const {ledger,version,reviewVersion} = this.read()
+      if (version || reviewVersion || ledger.requests.length || ledger.history.length || ledger.credits.length ||
+        this.release() || this.omissions().length || this.allSignoffs().length ||
+        this.db.prepare('SELECT 1 FROM commands LIMIT 1').get()) {
+        throw new RuleError('Only an untouched starting schedule can be imported.')
+      }
+      return this.update(now, current=>importAgreements(current,batch,now)).version
+    })
+  }
+
   command(actor: string, key: string, action: Action, now: number) {
     return this.write(() => {
       const body = JSON.stringify(action)
@@ -203,6 +222,11 @@ export class Store {
 
   released() {
     return !this.setup.review.length || !!this.release()
+  }
+
+  reviewPhase(ledger: Ledger) {
+    if (this.released()) return 'released'
+    return ledger.requests.some(r=>r.imported) ? 'sync' : 'draft'
   }
 
   reviewItems(ledger: Ledger) {

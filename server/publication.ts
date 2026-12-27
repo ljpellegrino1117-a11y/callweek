@@ -87,7 +87,7 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
       ? 'Couldn’t verify Google sync. Ask the organizer to check calendar access and team addresses.'
       : 'Calendar update delayed. Check the team schedule here.'
     else if (dedicated && !connected) message=checked
-      ? 'Private Google calendars connected. Sync starts after roster approval and verified team sharing.'
+      ? 'Private Google calendars connected. Updates start once everyone confirms and your organizer checks access.'
       : 'Checking access to private Google calendars…'
     return {
       mode:demo?'demo':connected?'google':'off',

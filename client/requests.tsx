@@ -11,6 +11,7 @@ const status: Record<Request['status'],string> = {
   stale:'Conflict', superseded:'Replaced',
 }
 const audit: Record<Audit['event'],string> = {
+  imported:'Imported',
   proposed:'Submitted', approved:'Accepted', declined:'Declined', withdrawn:'Withdrew',
   applied:'Applied', stale:'Conflict', credited:'Hours credited', reversed:'Hours reversed', superseded:'Replaced',
 }
@@ -180,9 +181,9 @@ export function RequestDetail({ id }: { id: string }) {
       <h3>{r.urgent && <span className="danger">Urgent · </span>}{requestTitle(r)}</h3>
       <span className={'status '+r.status}>{status[r.status]}</span>
     </div>
-    <p>Submitted by {doctor(team,r.author).name}<small>{stamp(r.createdAt,team)}</small></p>
+    <p>{r.imported?'Imported':'Submitted'} by {doctor(team,r.author).name}<small>{stamp(r.createdAt,team)}</small></p>
     {r.note && <p className="note">{r.note}</p>}
-    {r.draftId && <p className="hint">From the starting roster review</p>}
+    {r.draftId && !r.imported && <p className="hint">From the starting roster review</p>}
     {r.status==='stale' && <Notice>The schedule changed. Check current coverage before starting a new request.</Notice>}
     {prior && <>
       <h4>{r.status==='pending'?'Currently agreed':'Previous version'}</h4>

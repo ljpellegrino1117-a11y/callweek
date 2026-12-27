@@ -15,6 +15,7 @@ export type Proposal = {
 export type Vote = { actor: string; at: number; decision: 'approve' | 'decline' }
 export type Request = Proposal & {
   id: string
+  imported?: true
   createdAt: number
   author: string
   affected: string[]
@@ -30,7 +31,7 @@ export type Credit = {
 export type Balance = { debtor: string; creditor: string; minutes: number }
 export type Audit = {
   id: string; requestId: string; actor: string | null; at: number
-  event: 'proposed' | 'approved' | 'declined' | 'withdrawn' | 'applied' | 'stale' | 'credited' | 'reversed' | 'superseded'
+  event: 'imported' | 'proposed' | 'approved' | 'declined' | 'withdrawn' | 'applied' | 'stale' | 'credited' | 'reversed' | 'superseded'
   detail: string
 }
 export type Ledger = { requests: Request[]; credits: Credit[]; history: Audit[] }
@@ -49,6 +50,7 @@ export type Snapshot = Ledger & {
   version: number; spans: Span[]; balances: Balance[]
   publication: Publication
   reviewAvailable?: boolean
+  syncConfirmation?: 'needed' | 'waiting'
   startingDrafts?: { id: string; title: string; legs: Leg[] }[]
 }
 export type Entry = { demo: boolean; doctors: Doctor[] }

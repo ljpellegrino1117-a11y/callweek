@@ -240,8 +240,12 @@ export function Footer({ refresh }: { refresh: ()=>void }) {
   </footer>
 }
 
+export function SyncLabel() {
+  return useDesk().data.syncConfirmation==='waiting' ? 'Calendar sync · Waiting for team' : 'Turn on calendar sync'
+}
+
 export function Account({ signOut }: { signOut: ()=>void }) {
-  const { data: { team, actor, demo, reviewAvailable }, busy, open } = useDesk()
+  const { data: { team, actor, demo, reviewAvailable, syncConfirmation }, busy, open } = useDesk()
   const me = doctor(team,actor)
   return <>
     <div className="inline">
@@ -250,7 +254,9 @@ export function Account({ signOut }: { signOut: ()=>void }) {
     </div>
     <div className="list">
       <button className="row" onClick={()=>open({page:'calendars'})}><span className="inline"><CalendarPlus/>Calendars</span><ChevronRight/></button>
-      {reviewAvailable && <a className="row" href="/review"><span className="inline"><ShieldCheck/>Review starting roster</span><ChevronRight/></a>}
+      {(reviewAvailable || syncConfirmation) && <a className="row" href="/review">
+        <span className="inline"><ShieldCheck/>{reviewAvailable?'Review starting roster':<SyncLabel/>}</span><ChevronRight/>
+      </a>}
       {!demo && <a className="row" href="/account"><span className="inline"><LockKeyhole/>Change password</span><ChevronRight/></a>}
       {!reviewAvailable && <a className="row" href="/api/export" download><span className="inline"><Download/>Export schedule and history</span></a>}
     </div>
@@ -291,7 +297,7 @@ function CalendarAddress({actor}:{actor:string}) {
   return <form className="calendar-address" method="post" onSubmit={save}
     onInput={()=>{setStatus('idle');setError('')}}>
     <CalendarEmail value={email} disabled={status==='saving'}/>
-    <small id="email-help">Your organizer will verify this address before sharing. Saving it gives Callweek no access to your Google account. Sync starts after team approval and Google setup.</small>
+    <small id="email-help">Use the email you use for Google Calendar. Your organizer will check it before sharing. Callweek can’t see your personal events.</small>
     {error && <Notice>{error}</Notice>}
     {status==='saved' && <p role="status" className="success"><CircleCheck size={17}/>Address saved for review.</p>}
     <button type="submit" className="secondary wide" disabled={status==='saving'}>{status==='saving'?'Saving…':'Save address'}</button>
@@ -299,14 +305,14 @@ function CalendarAddress({actor}:{actor:string}) {
 }
 
 export function Calendars() {
-  const { data: { team, actor, demo, publication: pub, reviewAvailable } } = useDesk()
+  const { data: { team, actor, demo, publication: pub, reviewAvailable, syncConfirmation } } = useDesk()
   const address=!demo && pub.mode==='off' && <CalendarAddress key={actor} actor={actor}/>
-  if (reviewAvailable) return <>
-    <h3>Starting roster under review</h3>
+  if (reviewAvailable || syncConfirmation) return <>
+    <h3>{reviewAvailable?'Starting roster under review':'Google Calendar'}</h3>
     {pub.message && <p className={pub.status==='error'?'danger':''}>{pub.message}</p>}
-    <p>Calendar downloads are available once the team confirms the starting roster.</p>
+    {reviewAvailable && <p>Calendar downloads are available once the team confirms the starting roster.</p>}
     {address}
-    <a className="secondary wide" href="/review">Review starting roster<ChevronRight size={17}/></a>
+    <a className="secondary wide" href="/review">{reviewAvailable?'Review starting roster':<SyncLabel/>}<ChevronRight size={17}/></a>
   </>
   return <>
     <h3>Google Calendar</h3>

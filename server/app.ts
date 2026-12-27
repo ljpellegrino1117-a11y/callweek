@@ -113,12 +113,15 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
       const {month}=monthQuery.parse(req.query)
       const at=now()
       const {start,end}=monthRange(team.zone,at,month)
-      const {ledger,version}=store.current(at)
-      const reviewAvailable=!store.released()
+      const {ledger,version,reviewVersion}=store.current(at)
+      const phase=store.reviewPhase(ledger)
+      const reviewAvailable=phase==='draft'
       return {
         ...ledger, version, team, now:at, actor:req.member, demo,
         spans:schedule(team,ledger,start,end), balances:balances(ledger),
         publication:pub.status(), reviewAvailable,
+        syncConfirmation:phase!=='sync' ? undefined :
+          store.signoffs(reviewVersion).some(s=>s.doctor===req.member) ? 'waiting' : 'needed',
         startingDrafts:!reviewAvailable ? undefined : store.reviewItems(ledger)
           .filter(r=>!r.resolved && r.request?.status!=='pending')
           .map(({item})=>({id:item.id,title:item.title,legs:item.draft.legs}))
@@ -133,7 +136,7 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
     })
 
     area.get<{Params:{doctor:string}}>('/api/calendar/:doctor.ics',async (req,res)=>{
-      if (!store.released()) throw new RuleError('Confirm the starting schedule before downloading.')
+      if (!store.released()) throw new RuleError('Calendar downloads unlock once everyone confirms.')
       const id=req.params.doctor
       if (!team.doctors.some(d=>d.id===id)) return res.code(404).send({error:'Unknown calendar.'})
       const at=now()
@@ -147,7 +150,7 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
       const {ledger,version,reviewVersion}=store.current(at)
       return res.header('Content-Disposition','attachment; filename="callweek.json"').send({
         team, exportedAt:at, version, reviewVersion, ...ledger, balances:balances(ledger),
-        draft:!store.released(), release:store.release(), signoffs:store.allSignoffs(),
+        draft:store.reviewPhase(ledger)==='draft', release:store.release(), signoffs:store.allSignoffs(),
         initialRequests:store.initialRequests(), omissions:store.omissions()
       })
     })
@@ -181,7 +184,7 @@ export async function buildApp({store, demo, origin, now=Date.now, config, send,
     area.get('/review',async (req,res)=>res.type('text/html').send(reviewPage(store,req.member,now())))
     area.get<{Params:{id:string}}>('/api/review/:id', async (req,res)=>{
       const item=review.find(r=>r.id===req.params.id)
-      if (!item || store.released()) return res.code(404).send({error:'Draft unavailable.'})
+      if (!item || store.reviewPhase(store.current(now()).ledger)!=='draft') return res.code(404).send({error:'Draft unavailable.'})
       return {draft:{...item.draft,draftId:item.id}}
     })
     area.post('/api/review/omit',async req=>{

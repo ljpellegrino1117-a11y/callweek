@@ -117,6 +117,7 @@ export function existingCoverage(requests: Request[], proposal: Proposal) {
 }
 
 export function requestTitle(r: Proposal) {
+  if ('imported' in r && r.imported) return 'Prior agreement'
   if (r.kind==='correction') return 'Correction'
   if (r.kind==='cancel') return 'Cancellation'
   if (r.returnFor) return 'Return coverage'

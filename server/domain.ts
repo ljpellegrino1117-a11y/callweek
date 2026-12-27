@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Temporal } from '@js-temporal/polyfill'
+import type { AgreementImport } from './input.ts'
 import type { Action, Audit, Balance, Ledger, Leg, Proposal, Request, Span, Team } from '../shared/types.ts'
 
 export class RuleError extends Error {}
@@ -142,12 +143,12 @@ function validateLinks(ledger: Ledger, proposal: Proposal, target?: Request) {
   }
 }
 
-function validate(team: Team, ledger: Ledger, proposal: Proposal, actor: string) {
+function validate(team: Team, ledger: Ledger, proposal: Proposal, actor: string | null) {
   const { kind, legs, targetId } = proposal
   check((kind === 'trade') === (targetId === undefined), 'Select the agreement to change.')
   const target = targetId === undefined ? undefined : current(ledger, targetId)
   const affected = new Set(target?.legs.flatMap(leg => [leg.from, leg.to]))
-  if (target) check(affected.has(actor), 'Only the doctors in that agreement can request a change.')
+  if (target) check(actor && affected.has(actor), 'Only the doctors in that agreement can request a change.')
   check(kind === 'cancel' ? legs.length === 0 : legs.length > 0, 'Choose coverage dates for this request.')
   const active = ledger.requests.filter(r => r.status === 'approved' && r !== target)
   for (const [i, leg] of legs.entries()) {
@@ -163,9 +164,25 @@ function validate(team: Team, ledger: Ledger, proposal: Proposal, actor: string)
     affected.add(from)
     affected.add(to)
   }
-  check(affected.has(actor), 'You can only request changes involving your own coverage.')
+  if (actor !== null) check(affected.has(actor), 'You can only request changes involving your own coverage.')
   validateLinks(ledger, proposal, target)
   return { target, affected: [...affected] }
+}
+
+export function importAgreements(ledger: Ledger, {setup, organizer, notes}: AgreementImport, now: number) {
+  check(setup.team.doctors.some(d=>d.id===organizer), 'Choose an organizer on this team.')
+  check(setup.review.length && Object.keys(notes).length===setup.review.length &&
+    setup.review.every(item=>Object.hasOwn(notes,item.id)), 'Include a source note for each agreement.')
+  for (const {id:draftId, draft} of setup.review) {
+    const {affected} = validate(setup.team,ledger,draft,null)
+    const id = randomUUID()
+    ledger.requests.push({
+      ...draft, draftId, note:notes[draftId], id, imported:true, author:organizer, affected,
+      createdAt:now, closedAt:now, status:'approved', votes:[]
+    })
+    record(ledger,id,organizer,now,'imported','Agreed before Callweek. No votes were cast in the app.')
+  }
+  accrue(ledger,now)
 }
 
 function revalidate(team: Team, ledger: Ledger, request: Request, now: number) {

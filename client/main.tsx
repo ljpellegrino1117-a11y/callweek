@@ -5,7 +5,7 @@ import { Notice, Sheet, Workspace, type Screen } from './ui.tsx'
 import { Calendar, DayReview, MonthPicker } from './calendar.tsx'
 import { Compose } from './compose.tsx'
 import { History, Hours, RequestDetail } from './requests.tsx'
-import { Account, Calendars, Footer, Header, Rail, SignIn } from './home.tsx'
+import { Account, Calendars, Footer, Header, Rail, SignIn, SyncLabel } from './home.tsx'
 import { useCalendar } from './useCalendar.ts'
 import './style.css'
 
@@ -50,6 +50,9 @@ function App() {
         <Header/>
         {data.reviewAvailable && <a href="/review" className="draft-link">
           <ClipboardCheck size={16}/><strong>Draft ·</strong>Review starting roster before use<ChevronRight size={14}/>
+        </a>}
+        {data.syncConfirmation && <a href="/review" className="draft-link">
+          <ClipboardCheck size={16}/><strong><SyncLabel/></strong><ChevronRight size={14}/>
         </a>}
         {!screen && feedback}
         <div className="columns">

@@ -166,6 +166,62 @@ test('all team members sign the same starting version, with no projection before
   assert.match((await c.get('/review')).body,/Second covers First/)
 })
 
+test('an organizer can load prior agreements without voting or authorizing Google sync',async t=>{
+  const {store,member,writes,tick}=await fixture(t,review)
+  const a=member('a'), b=member('b'), c=member('c')
+  const now=start-hour/4
+  const batch={installationId:store.installationId,organizer:'c',setup:{team,review},notes:{first:'Agreed by phone.'}}
+  assert.equal((await c.act({type:'import',...batch})).statusCode,400)
+  assert.equal((await a.act({type:'propose',proposal:{...draft,imported:true}})).statusCode,400)
+  const version=store.importAgreements(batch,now)
+  await tick()
+  const state=await b.state()
+  assert.equal(state.reviewAvailable,false)
+  assert.equal(state.syncConfirmation,'needed')
+  assert.equal(state.startingDrafts,undefined)
+  assert.equal(state.spans.find(s=>s.start===start)?.doctor,'b')
+  const [r]=state.requests
+  assert.equal(r.status,'approved')
+  assert.equal(r.imported,true)
+  assert.equal(r.author,'c')
+  assert.deepEqual(r.affected,['a','b'])
+  assert.deepEqual(r.votes,[])
+  assert.deepEqual(state.history.map(h=>[h.event,h.actor,h.at]),[['imported','c',now]])
+  assert.equal((await b.get('/api/review/first')).statusCode,404)
+  assert.equal((await b.act({type:'approve',id:r.id})).statusCode,409)
+  assert.equal((await b.act({type:'propose',proposal:{...draft,draftId:'first'}})).statusCode,409)
+  const page=(await a.get('/review')).body
+  assert.match(page,/Confirm for Google Calendar/)
+  assert.doesNotMatch(page,/draft|Verify the start|Confirm starting roster|Review and propose/i)
+  const record=(await a.get('/api/export')).json()
+  assert.equal(record.draft,false)
+  assert.deepEqual(record.signoffs,[])
+  assert.doesNotMatch(JSON.stringify(record),/Verify the start|Check these hours|@example\.org|@group\./)
+  for (const doctor of [a,b]) {
+    assert.equal((await doctor.post('/api/review/sign',{version})).statusCode,200)
+    assert.equal((await doctor.state()).syncConfirmation,'waiting')
+    assert.equal((await doctor.get('/api/calendar/b.ics')).statusCode,409)
+    await tick()
+    assert.equal(writes.length,0)
+  }
+  assert.equal((await c.post('/api/review/sign',{version})).statusCode,200)
+  await tick()
+  assert.equal((await a.state()).syncConfirmation,undefined)
+  assert.equal(writes.length,1)
+  assert.equal(writes[0].find(e=>e.start===start)?.doctor,'b')
+  assert.equal((await b.get('/api/calendar/b.ics')).statusCode,200)
+  const cancel={type:'propose',proposal:{kind:'cancel',targetId:r.id,legs:[],note:'Plans changed'}}
+  assert.equal((await c.act(cancel)).statusCode,409)
+  assert.equal((await a.act(cancel)).statusCode,200)
+  const [original,request]=(await a.state()).requests
+  assert.equal(original.status,'approved')
+  assert.equal(request.status,'pending')
+  assert.deepEqual(request.votes.map(v=>v.actor),['a'])
+  assert.equal((await b.act({type:'approve',id:request.id})).statusCode,200)
+  assert.equal((await c.state()).requests[0].status,'superseded')
+  assert.equal((await c.state()).spans.find(s=>s.start===start)?.doctor,'a')
+})
+
 test('automatic credit refreshes the ledger without expiring signatures on the unchanged starting roster',async t=>{
   const {member,advance,tick}=await fixture(t,review)
   const a=member('a'),b=member('b')
