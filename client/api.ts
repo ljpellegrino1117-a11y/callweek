@@ -1,4 +1,4 @@
-import type { Action, Entry, Proposal, Snapshot } from '../shared/types.ts'
+import type { Command, Entry, Proposal, Snapshot } from '../shared/types.ts'
 import { canBrowse, monthOf, moveMonth, zoned } from './time.ts'
 import { continuous } from './model.ts'
 
@@ -27,7 +27,7 @@ export const activate=(data:{user:string;code:string;email:string;password:strin
 export const calendarAddress=(actor:string)=>json<{email:string|null}>('/api/calendar-address',{headers:{'X-Callweek-Actor':actor}})
 export const saveCalendarAddress=(actor:string,email:string)=>post('/api/calendar-address',{email},{'X-Callweek-Actor':actor})
 export const logout=()=>post('/api/logout',{})
-export const submit=(action:Action,actor:string,key:string)=>post('/api/actions',action,{'Idempotency-Key':key,'X-Callweek-Actor':actor})
+export const submit=(action:Command,actor:string,key:string)=>post('/api/actions',action,{'Idempotency-Key':key,'X-Callweek-Actor':actor})
 export const draft=(id:string)=>json<{draft:Proposal}>('/api/review/'+encodeURIComponent(id))
 export const state=(month?:string)=>json<Snapshot>('/api/state'+(month?'?month='+encodeURIComponent(month):''))
 

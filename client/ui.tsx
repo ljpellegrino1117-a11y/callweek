@@ -1,12 +1,13 @@
 import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ArrowRight, ChevronLeft, CircleAlert, X } from 'lucide-react'
-import type { Action, Balance, Doctor, Leg, Proposal, Snapshot } from '../shared/types.ts'
+import type { Command, Balance, Doctor, Leg, Proposal, Snapshot } from '../shared/types.ts'
 import { doctor, firstName, initials, planned } from './model.ts'
 import { projected } from './trades.ts'
 import { dutyDay, hours, duration, when, type Day } from './time.ts'
 
 export type Screen =
   | { page: 'history'; pending?: boolean }
+  | { page: 'google'; id?: string }
   | { page: 'request'; id: string }
   | { page: 'compose'; initial: Proposal }
   | { page: 'day'; date: Day }
@@ -17,7 +18,7 @@ type Desk = {
   busy: boolean
   open: (screen: Screen) => void
   view: (date: Day, detail?: boolean) => void
-  change: (action: Action) => void
+  change: (action: Command) => void
 }
 export const Workspace = createContext<Desk | null>(null)
 export function useDesk() {

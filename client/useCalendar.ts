@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Action, Entry, Snapshot, Span } from '../shared/types.ts'
+import type { Command, Entry, Snapshot, Span } from '../shared/types.ts'
 import { draft, HttpError, logout, message, sameView, session, state, submit, upcoming } from './api.ts'
 import { continuous } from './model.ts'
 import { monthOf, zoned } from './time.ts'
@@ -116,7 +116,7 @@ export function useCalendar() {
     setStack(next)
   }
 
-  async function change(action: Action) {
+  async function change(action: Command) {
     if (busy || awaitingRead || !data) return
     setBusy(true)
     setError('')
@@ -126,9 +126,11 @@ export function useCalendar() {
       await submit(action,data.actor,retry.current.key)
       setAwaitingRead(true)
       retry.current = null
-      if (action.type==='propose') {
+      if (action.type==='propose' || action.type==='requestGoogle') {
         navigate([{page:'history'}])
         setSuccess('Submitted for approval.')
+      } else if (action.type==='dismissGoogle') {
+        setSuccess('Current schedule kept.')
       } else {
         setSuccess({approve:'Acceptance recorded.',decline:'Request declined.',withdraw:'Request withdrawn.'}[action.type])
       }

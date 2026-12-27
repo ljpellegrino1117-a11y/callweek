@@ -4,7 +4,8 @@ import { monthOf } from './time.ts'
 import { Notice, Sheet, Workspace, type Screen } from './ui.tsx'
 import { Calendar, DayReview, MonthPicker } from './calendar.tsx'
 import { Compose } from './compose.tsx'
-import { History, Hours, RequestDetail } from './requests.tsx'
+import { History, Hours, RequestDetail, GoogleNotice } from './requests.tsx'
+import { GoogleChanges } from './google.tsx'
 import { Account, Calendars, Footer, Header, Rail, SignIn, SyncLabel } from './home.tsx'
 import { useCalendar } from './useCalendar.ts'
 import './style.css'
@@ -12,6 +13,7 @@ import './style.css'
 const titles = {
   history:'History', request:'Request details', compose:'New request', day:'Call day',
   month:'Go to month', hours:'Hours', account:'Account', calendars:'Calendars',
+  google:'Google changes',
 }
 
 function App() {
@@ -32,6 +34,7 @@ function App() {
   function page(item: Screen) {
     switch (item.page) {
       case 'history': return <History pending={item.pending}/>
+      case 'google': return <GoogleChanges id={item.id}/>
       case 'request': return <RequestDetail id={item.id}/>
       case 'compose': return <Compose initial={item.initial}/>
       case 'day': return <DayReview date={item.date} spans={spans}/>
@@ -48,6 +51,7 @@ function App() {
     <div className="shell">
       <main className="window">
         <Header/>
+        <GoogleNotice/>
         {data.reviewAvailable && <a href="/review" className="draft-link">
           <ClipboardCheck size={16}/><strong>Draft ·</strong>Review starting roster before use<ChevronRight size={14}/>
         </a>}
