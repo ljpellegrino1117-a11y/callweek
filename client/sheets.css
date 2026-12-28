@@ -229,13 +229,6 @@ dialog::backdrop {
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
 }
 .share-box.prominent p { color: var(--text); font-size: 0.92rem; }
-.share-box.prominent p.share-status,
-.share-status {
-  font-size: 0.85rem;
-  font-weight: 560;
-  color: var(--good);
-  text-align: center;
-}
 
 /* Install on Phone Steps */
 .install-steps {

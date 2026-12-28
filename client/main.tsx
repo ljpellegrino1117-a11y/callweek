@@ -32,33 +32,31 @@ const titles: Record<Screen['page'], string> = {
   help: 'How to use Callweek',
 }
 
+const mobileTabs: Partial<Record<Screen['page'], Tab>> = {
+  history: 'trades',
+  hours: 'hours',
+  account: 'account',
+}
+
 function useMediaQuery(query: string) {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(query).matches
-      : false
-  )
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
     const list = window.matchMedia(query)
     const onChange = () => setMatches(list.matches)
-    onChange()
     list.addEventListener('change', onChange)
     return () => list.removeEventListener('change', onChange)
   }, [query])
   return matches
 }
 
+const isStandaloneDisplay = () =>
+  window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+
 function useInstallPrompt() {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null)
-  const [isStandalone, setIsStandalone] = useState(() => {
-    if (typeof window === 'undefined') return false
-    const nav = navigator as Navigator & { standalone?: boolean }
-    return Boolean(window.matchMedia?.('(display-mode: standalone)').matches || nav.standalone)
-  })
+  const [isStandalone, setIsStandalone] = useState(isStandaloneDisplay)
 
   useEffect(() => {
-    if (typeof window === 'undefined') return
     const onPrompt = (e: Event) => {
       e.preventDefault()
       setPromptEvent(e as BeforeInstallPromptEvent)
@@ -67,18 +65,15 @@ function useInstallPrompt() {
       setPromptEvent(null)
       setIsStandalone(true)
     }
-    const media = window.matchMedia?.('(display-mode: standalone)')
-    const onDisplay = () => {
-      const nav = navigator as Navigator & { standalone?: boolean }
-      setIsStandalone(Boolean(media?.matches || nav.standalone))
-    }
+    const media = window.matchMedia('(display-mode: standalone)')
+    const onDisplay = () => setIsStandalone(isStandaloneDisplay())
     window.addEventListener('beforeinstallprompt', onPrompt)
     window.addEventListener('appinstalled', onInstalled)
-    media?.addEventListener('change', onDisplay)
+    media.addEventListener('change', onDisplay)
     return () => {
       window.removeEventListener('beforeinstallprompt', onPrompt)
       window.removeEventListener('appinstalled', onInstalled)
-      media?.removeEventListener('change', onDisplay)
+      media.removeEventListener('change', onDisplay)
     }
   }, [])
 
@@ -98,7 +93,7 @@ function useInstallPrompt() {
 }
 
 function registerServiceWorker() {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
+  if (!('serviceWorker' in navigator)) return
   if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return
   const register = () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {})
@@ -115,21 +110,14 @@ function App() {
   const [tab, setTab] = useState<Tab>('calendar')
   const [tradesPending, setTradesPending] = useState(false)
 
-  // Promote top-level tab deep links cleanly on mobile instead of stacking a redundant sheet
   useEffect(() => {
     if (!isMobile || stack.length !== 1) return
     const only = stack[0]
-    if (only.page === 'history') {
-      setTradesPending(Boolean(only.pending))
-      setTab('trades')
-      navigate([])
-    } else if (only.page === 'hours') {
-      setTab('hours')
-      navigate([])
-    } else if (only.page === 'account') {
-      setTab('account')
-      navigate([])
-    }
+    const nextTab = mobileTabs[only.page]
+    if (!nextTab) return
+    if (only.page === 'history') setTradesPending(Boolean(only.pending))
+    setTab(nextTab)
+    navigate([])
   }, [isMobile, stack, navigate])
 
   const feedback = <>
@@ -149,23 +137,12 @@ function App() {
   const first = day(month + '-01')
 
   function openScreen(next: Screen) {
-    if (isMobile) {
-      if (next.page === 'history') {
-        setTradesPending(Boolean(next.pending))
-        setTab('trades')
-        navigate([])
-        return
-      }
-      if (next.page === 'hours') {
-        setTab('hours')
-        navigate([])
-        return
-      }
-      if (next.page === 'account') {
-        setTab('account')
-        navigate([])
-        return
-      }
+    const nextTab = isMobile ? mobileTabs[next.page] : undefined
+    if (nextTab) {
+      if (next.page === 'history') setTradesPending(Boolean(next.pending))
+      setTab(nextTab)
+      navigate([])
+      return
     }
     navigate([...stack, next])
   }

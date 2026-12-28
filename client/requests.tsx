@@ -34,7 +34,7 @@ function ShareAction({ item: r, prominent = false }: { item: Request; prominent?
 
   async function share() {
     setFeedback('idle')
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: payload.title, text: payload.text, url: payload.url })
         return

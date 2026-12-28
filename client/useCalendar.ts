@@ -98,11 +98,7 @@ export function useCalendar() {
           const { priorIds, actor: author } = pendingCreated.current
           pendingCreated.current = null
           const created = findCreatedRequest(priorIds, fresh.requests, author)
-          if (created) {
-            setStack([{ page: 'request', id: created.id, justCreated: true }])
-          } else {
-            setStack([{ page: 'history' }])
-          }
+          setStack(created ? [{ page: 'request', id: created.id, justCreated: true }] : [{ page: 'history' }])
           setSuccess('Submitted for approval.')
         }
 
@@ -191,9 +187,6 @@ export function useCalendar() {
     if (busy || awaitingRead || !data) return
     setBusy(true)
     setError('')
-    const priorIds = action.type === 'propose' || action.type === 'requestGoogle'
-      ? new Set(data.requests.map(r => r.id))
-      : null
     try {
       const body = JSON.stringify(action)
       if (retry.current?.body !== body) retry.current = { body, key: crypto.randomUUID() }
@@ -201,7 +194,7 @@ export function useCalendar() {
       setAwaitingRead(true)
       retry.current = null
       if (action.type === 'propose' || action.type === 'requestGoogle') {
-        pendingCreated.current = { priorIds: priorIds!, actor: data.actor }
+        pendingCreated.current = { priorIds: new Set(data.requests.map(r => r.id)), actor: data.actor }
       } else if (action.type === 'dismissGoogle') {
         setSuccess('Current schedule kept.')
       } else {

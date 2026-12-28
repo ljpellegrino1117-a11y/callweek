@@ -263,7 +263,7 @@ const publicationStatus = {
   disabled: 'Google Calendar is off', queued: 'Waiting to sync', current: 'Synced with Google', error: 'Google sync delayed',
 }
 
-export function calendarStatus(pub: Publication) {
+function calendarStatus(pub: Publication) {
   return pub.status === 'disabled' && pub.message ? 'Google Calendar setup' : publicationStatus[pub.status]
 }
 
