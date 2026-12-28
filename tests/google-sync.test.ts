@@ -286,7 +286,7 @@ test('service account rejects swapped targets, owner conflicts, missing writer a
     [owner, b, c, writer, { scope: { type: 'user', value: 'other@example.org' }, role: 'reader' }]
   ]) {
     state.acl.splice(0, state.acl.length, ...invalid)
-    await assert.rejects(checkTargets(target, team, api, true))
+    await assert.rejects(checkTargets(target, team, api))
     await assert.rejects(syncGoogle(target, team, events(), api))
   }
   state.acl.splice(0, state.acl.length, owner, b, c, writer)
@@ -496,7 +496,7 @@ test('invalid mapping, primary calendar, broken coverage, guests or unsafe ACL p
   state.acl = valid
   const oauthChecked = await checkTargets(config, team, api)
   assert.deepEqual(oauthChecked.sharedDoctors, ['a', 'b', 'c'])
-  await assert.rejects(checkTargets({ ...config, accounts: { ...config.accounts, b: '' } }, team, api, true))
+  await assert.rejects(checkTargets({ ...config, accounts: { ...config.accounts, b: '' } }, team, api))
   await sync()
   state.b[0].attendees = [{ email: 'outside@example.org' }]
   await assert.rejects(sync(events(start + week - 60_000)))
@@ -518,7 +518,6 @@ test('only the target itself may have an extra owner rule, and each doctor edits
   ]) {
     state.transform = transform
     await assert.rejects(checkTargets(credentials, team, api))
-    await assert.rejects(checkTargets(credentials, team, api, true))
   }
   assert.equal(state.reads, 0)
 })

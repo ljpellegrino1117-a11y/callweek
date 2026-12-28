@@ -42,6 +42,16 @@ export function accountPage(store: Store, actor: string) {
 export function reviewPage(store: Store, actor: string, now: number) {
   const {ledger,reviewVersion:version} = store.current(now)
   const {team} = store.setup
+  const name = (id: string) => escape(team.doctors.find(d => d.id === id)!.name)
+  if (ledger.requests.some(r=>r.imported)) {
+    return page('Google Calendar',actor,`
+      <p>${escape(team.name)} · ${name(actor)}</p>
+      <section>
+        <h2>Calendar sync</h2>
+        <p>Your starting shifts are confirmed in Callweek and Google Calendar sync is live.</p>
+        <p>No team sign-off is required. Save your Google Calendar email in <a href="/">Calendars</a> so your organizer can share calendar access with you.</p>
+      </section>`)
+  }
   const release = store.release()
   const signed = store.signoffs(release?.version ?? version)
   if (release) ledger.requests=store.initialRequests()!
@@ -49,7 +59,6 @@ export function reviewPage(store: Store, actor: string, now: number) {
   const fmt = new Intl.DateTimeFormat('en-US', {
     weekday:'short', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short', timeZone:team.zone
   })
-  const name = (id: string) => escape(team.doctors.find(d => d.id === id)!.name)
   const periods = (legs: Leg[]) => legs.map(l => {
     const minutes=(l.end-l.start)/60_000
     return `<div class="leg"><strong>${name(l.to)} covers ${name(l.from)}</strong>
@@ -63,15 +72,6 @@ export function reviewPage(store: Store, actor: string, now: number) {
     const row=signed.find(s=>s.doctor===d.id)
     return '<p><strong>'+name(d.id)+'</strong> · '+ (row?fmt.format(Number(row.at)):'Waiting') +'</p>'
   }).join('')
-  if (ledger.requests.some(r=>r.imported)) {
-    return page('Google Calendar',actor,`
-      <p>${escape(team.name)} · ${name(actor)}</p>
-      <section>
-        <h2>Calendar sync</h2>
-        <p>Your starting shifts are confirmed in Callweek and Google Calendar sync is live.</p>
-        <p>No team sign-off is required. Save your Google Calendar email in <a href="/">Calendars</a> so your organizer can share calendar access with you.</p>
-      </section>`)
-  }
   const confirm = open || pending ? '<p>Resolve each draft and all pending requests before signing.</p>'
     : own ? '<p>You confirmed this version. Waiting for the rest of the team.</p>'
     : `<form action="/api/review/sign" method="post">

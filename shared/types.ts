@@ -61,7 +61,6 @@ export type Snapshot = Ledger & {
   publication: Publication
   googleChanges?: GoogleReview[]
   reviewAvailable?: boolean
-  syncConfirmation?: 'needed' | 'waiting'
   startingDrafts?: { id: string; title: string; legs: Leg[] }[]
 }
 export type Entry = { demo: boolean; doctors: Doctor[] }

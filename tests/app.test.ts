@@ -197,7 +197,6 @@ test('an organizer can load prior agreements and publish immediately without wai
   await tick()
   const state=await b.state()
   assert.equal(state.reviewAvailable,false)
-  assert.equal(state.syncConfirmation,undefined)
   assert.equal(state.startingDrafts,undefined)
   assert.equal(state.spans.find(s=>s.start===start)?.doctor,'b')
   const [r]=state.requests

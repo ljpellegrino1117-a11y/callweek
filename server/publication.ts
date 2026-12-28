@@ -118,8 +118,7 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
       const interval=dedicated && ready ? 60_000 : 3600_000
       if(!failures && checked===key && now()-checkedAt<interval) return
       if (!ledger) {
-        const result=await checkTargets(target,team,api ?? googleClient(target,true),true)
-        sharedDoctors=result.sharedDoctors
+        sharedDoctors=(await checkTargets(target,team,api ?? googleClient(target,true))).sharedDoctors
       } else {
         const events=projection(team,ledger,store.installed,now())
         const request=api ?? googleClient(target)

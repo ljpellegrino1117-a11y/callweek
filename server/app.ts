@@ -130,17 +130,14 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       const {month}=monthQuery.parse(req.query)
       const at=now()
       const {start,end}=monthRange(team.zone,at,month)
-      const {ledger,version,reviewVersion}=store.current(at)
-      const phase=store.reviewPhase(ledger)
-      const reviewAvailable=phase==='draft'
+      const {ledger,version}=store.current(at)
+      const reviewAvailable=!store.released()
       return {
         ...ledger, version, team, now:at, actor:req.member, demo,
         spans:schedule(team,ledger,start,end), balances:balances(ledger),
         publication:pub.status(), reviewAvailable,
         googleChanges:store.googleChanges().map(c=>!c.resolution && c.doctor===req.member
           ? {...c,review:googleReview(c,team,ledger)} : c),
-        syncConfirmation:phase!=='sync' ? undefined :
-          store.signoffs(reviewVersion).some(s=>s.doctor===req.member) ? 'waiting' : 'needed',
         startingDrafts:!reviewAvailable ? undefined : store.reviewItems(ledger)
           .filter(r=>!r.resolved && r.request?.status!=='pending')
           .map(({item})=>({id:item.id,title:item.title,legs:item.draft.legs}))
@@ -169,7 +166,7 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       const {ledger,version,reviewVersion}=store.current(at)
       return res.header('Content-Disposition','attachment; filename="callweek.json"').send({
         team, exportedAt:at, version, reviewVersion, ...ledger, balances:balances(ledger),
-        draft:store.reviewPhase(ledger)==='draft', release:store.release(), signoffs:store.allSignoffs(),
+        draft:!store.released(), release:store.release(), signoffs:store.allSignoffs(),
         initialRequests:store.initialRequests(), omissions:store.omissions(), googleChanges:store.googleChanges()
       })
     })
@@ -206,7 +203,7 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       const previous=store.verifier(req.member)
       if (!await matches(current,previous)) return res.code(400).send({error:'Check your current password.'})
       const hash=await makeVerifier(next)
-      if (store.session(req.cookies[session],now(),req.member,false)?.doctor!==req.member) return res.code(401).send({error:'Sign in again.'})
+      if (!store.session(req.cookies[session],now(),req.member,false)) return res.code(401).send({error:'Sign in again.'})
       store.setPassword(req.member,hash,previous)
       res.clearCookie(session,flags)
       return {ok:true}
@@ -215,7 +212,7 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
     area.get('/review',async (req,res)=>res.type('text/html').send(reviewPage(store,req.member,now())))
     area.get<{Params:{id:string}}>('/api/review/:id', async (req,res)=>{
       const item=review.find(r=>r.id===req.params.id)
-      if (!item || store.reviewPhase(store.current(now()).ledger)!=='draft') return res.code(404).send({error:'Draft unavailable.'})
+      if (!item || store.released()) return res.code(404).send({error:'Draft unavailable.'})
       return {draft:{...item.draft,draftId:item.id}}
     })
     area.post('/api/review/omit',async req=>{

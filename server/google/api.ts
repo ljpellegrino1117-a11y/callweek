@@ -77,11 +77,10 @@ const rule = z.object({
 
 export type Target = { doctor: string; id: string; path: string; namespace: string }
 
-export async function checkTargets(config: GoogleConfig, team: Team, api: CalendarApi, _preflight = false) {
+export async function checkTargets(config: GoogleConfig, team: Team, api: CalendarApi) {
   const { namespace, accounts, calendars } = config
   const service = 'clientEmail' in config ? config : undefined
   const writer = service?.clientEmail.toLowerCase()
-  const allowMissingReaders = !!service
   let owner = service?.ownerEmail.toLowerCase()
   const targets: Target[] = []
   const emails = new Set<string>()
@@ -94,7 +93,7 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     const id = calendars[doctor]
     const email = accounts[doctor]?.toLowerCase()
     if (!id || !/^[a-zA-Z0-9._-]+@group\.calendar\.google\.com$/.test(id) ||
-      (!email && !allowMissingReaders) || (email && (!z.email().safeParse(email).success || email.endsWith('@group.calendar.google.com') || emails.has(email) || email === writer)) ||
+      (!email && !service) || (email && (!z.email().safeParse(email).success || email.endsWith('@group.calendar.google.com') || emails.has(email) || email === writer)) ||
       targets.some(target => target.id.toLowerCase() === id.toLowerCase())) {
       throw new Error('Each member needs a distinct Google account and secondary calendar')
     }
@@ -102,11 +101,7 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     targets.push({ doctor, id, path: 'calendars/' + encodeURIComponent(id), namespace })
   }
 
-  const shared = new Set(
-    service
-      ? team.doctors.filter(d => d.id === service.ownerDoctor || !!accounts[d.id]).map(d => d.id)
-      : team.doctors.map(d => d.id)
-  )
+  const shared = new Set(team.doctors.filter(d => !service || d.id === service.ownerDoctor || !!accounts[d.id]).map(d => d.id))
   const names = new Set<string>()
   for (const [i, target] of targets.entries()) {
     let dataOwner: string | undefined
@@ -145,15 +140,13 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
         throw new Error('Unexpected Google calendar role')
       }
     }
-    if ((!allowMissingReaders && expected.size) || (writer && expected.has(writer)) ||
+    if ((!service && expected.size) || (writer && expected.has(writer)) ||
       !manager || (owner && owner !== manager) || (dataOwner && dataOwner.toLowerCase() !== manager)) {
       throw new Error('Calendar owner or readers do not match the configured team')
     }
     if (service) {
-      for (const { id: doctor } of team.doctors) {
-        if (doctor === service.ownerDoctor) continue
-        const email = accounts[doctor]?.toLowerCase()
-        if (!email || expected.has(email)) shared.delete(doctor)
+      for (const doctor of shared) {
+        if (doctor !== service.ownerDoctor && expected.has(accounts[doctor].toLowerCase())) shared.delete(doctor)
       }
     }
     owner = manager

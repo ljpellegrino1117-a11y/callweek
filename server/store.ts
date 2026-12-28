@@ -208,7 +208,7 @@ export class Store {
           return
         }
         if (action.type === 'propose' && action.proposal.draftId) {
-          if (this.reviewPhase(ledger)!=='draft') throw new RuleError('Review has already closed.')
+          if (this.released()) throw new RuleError('Review has already closed.')
           const draftId = action.proposal.draftId
           const item = this.draftFor(actor,draftId)
           if (!item.draft.legs.every(leg=>action.proposal.legs.some(l=>l.from===leg.from && l.to===leg.to))) {
@@ -237,7 +237,7 @@ export class Store {
     return this.write(() => {
       const state = this.update(now)
       this.draftFor(actor,id)
-      if (this.reviewPhase(state.ledger)!=='draft' || state.reviewVersion!==version) throw new RuleError('Review the latest schedule first.')
+      if (this.released() || state.reviewVersion!==version) throw new RuleError('Review the latest schedule first.')
       const row = this.reviewItems(state.ledger).find(r=>r.item.id===id)
       if (!row || row.omission || row.resolved || row.request?.status==='pending') throw new RuleError('This item is already under review.')
       this.db.prepare('INSERT INTO omissions VALUES (?,?,?,?,?)').run(id,actor,now,version+1,reason)
@@ -259,18 +259,10 @@ export class Store {
     return this.db.prepare('SELECT version, at FROM releases').get() as {version:number;at:number}|undefined
   }
 
-  hasImported() {
+  released() {
+    if (!this.setup.review.length || this.release()) return true
     const row = this.db.prepare('SELECT requests FROM roster WHERE id=1').get()
     return !!row && readRow<Ledger['requests']>(row.requests).some(r => r.imported)
-  }
-
-  released() {
-    return !this.setup.review.length || !!this.release() || this.hasImported()
-  }
-
-  reviewPhase(ledger: Ledger) {
-    if (this.released()) return 'released'
-    return ledger.requests.some(r=>r.imported) ? 'sync' : 'draft'
   }
 
   reviewItems(ledger: Ledger) {
@@ -346,7 +338,7 @@ export class Store {
   }
 
   registeredCalendarDoctors(): string[] {
-    const saved=new Set(this.db.prepare('SELECT doctor FROM calendar_addresses ORDER BY doctor').all().map(r=>String(r.doctor)))
+    const saved=new Set(this.db.prepare('SELECT doctor FROM calendar_addresses').all().map(r=>String(r.doctor)))
     return this.setup.team.doctors.map(d=>d.id).filter(id=>saved.has(id))
   }
 
@@ -388,10 +380,6 @@ export class Store {
       renewed = true
     }
     return { doctor: row.doctor, renewed }
-  }
-
-  actor(token: string | undefined, now: number) {
-    return this.session(token, now)?.doctor ?? null
   }
 
   endSession(token: string) {

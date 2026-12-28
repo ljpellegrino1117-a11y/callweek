@@ -241,12 +241,8 @@ export function Footer({ refresh }: { refresh: ()=>void }) {
   </footer>
 }
 
-export function SyncLabel() {
-  return useDesk().data.syncConfirmation==='waiting' ? 'Calendar sync · Waiting for team' : 'Turn on calendar sync'
-}
-
 export function Account({ signOut }: { signOut: ()=>void }) {
-  const { data: { team, actor, demo, reviewAvailable, syncConfirmation }, busy, open } = useDesk()
+  const { data: { team, actor, demo, reviewAvailable }, busy, open } = useDesk()
   const me = doctor(team,actor)
   return <>
     <div className="inline">
@@ -256,8 +252,8 @@ export function Account({ signOut }: { signOut: ()=>void }) {
     <div className="list">
       <button className="row" onClick={()=>open({page:'calendars'})}><span className="inline"><CalendarPlus/>Calendars</span><ChevronRight/></button>
       {!demo && <a className="row" href="/help"><span className="inline"><CircleHelp/>How to use Callweek</span><ChevronRight/></a>}
-      {(reviewAvailable || syncConfirmation) && <a className="row" href="/review">
-        <span className="inline"><ShieldCheck/>{reviewAvailable?'Review starting roster':<SyncLabel/>}</span><ChevronRight/>
+      {reviewAvailable && <a className="row" href="/review">
+        <span className="inline"><ShieldCheck/>Review starting roster</span><ChevronRight/>
       </a>}
       {!demo && <a className="row" href="/account"><span className="inline"><LockKeyhole/>Change password</span><ChevronRight/></a>}
       {!reviewAvailable && <a className="row" href="/api/export" download><span className="inline"><Download/>Export schedule and history</span></a>}
@@ -307,16 +303,16 @@ function CalendarAddress({actor}:{actor:string}) {
 }
 
 export function Calendars() {
-  const { data: { team, actor, demo, publication: pub, reviewAvailable, syncConfirmation } } = useDesk()
+  const { data: { team, actor, demo, publication: pub, reviewAvailable } } = useDesk()
   const shared = !pub.sharedDoctors || pub.sharedDoctors.includes(actor)
   const address=!demo && (pub.mode==='off' || !shared) && <CalendarAddress key={actor} actor={actor}/>
-  if (reviewAvailable || syncConfirmation) return <>
-    <h3>{reviewAvailable?'Starting roster under review':'Google Calendar'}</h3>
+  if (reviewAvailable) return <>
+    <h3>Starting roster under review</h3>
     {pub.message && <p className={pub.status==='error'?'danger':''}>{pub.message}</p>}
-    {reviewAvailable && <p>Calendar downloads are available once the team confirms the starting roster.</p>}
+    <p>Calendar downloads are available once the team confirms the starting roster.</p>
     {address}
     <a className="link wide" href="/help#google">How to connect Google Calendar</a>
-    <a className="secondary wide" href="/review">{reviewAvailable?'Review starting roster':<SyncLabel/>}<ChevronRight size={17}/></a>
+    <a className="secondary wide" href="/review">Review starting roster<ChevronRight size={17}/></a>
   </>
   return <>
     <h3>Google Calendar</h3>
