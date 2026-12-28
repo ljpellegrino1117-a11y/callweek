@@ -1,0 +1,489 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-28T05:34:33Z",
+  "title": "Design System: Callweek",
+  "extensions": {
+    "colorMeta": {
+      "accent-blue": {
+        "role": "primary",
+        "displayName": "Accent Blue",
+        "canonical": "#0055b8",
+        "tonalRamp": ["#0a1d36", "#103260", "#08458f", "#0055b8", "#2d75d0", "#689fe3", "#b2cff2", "#ebf3fc"]
+      },
+      "today-crimson": {
+        "role": "semantic",
+        "displayName": "Today Crimson",
+        "canonical": "#c91823",
+        "tonalRamp": ["#3b090c", "#660e14", "#99131b", "#c91823", "#e04650", "#ee8087", "#f8bfc3", "#fdecef"]
+      },
+      "danger-crimson": {
+        "role": "semantic",
+        "displayName": "Danger Crimson",
+        "canonical": "#b5121d",
+        "tonalRamp": ["#36070a", "#5f0b11", "#8c0f17", "#b5121d", "#d4424c", "#e77f86", "#f5bfc2", "#fceded"]
+      },
+      "danger-wash": {
+        "role": "semantic",
+        "displayName": "Danger Wash",
+        "canonical": "rgba(255, 59, 48, 0.10)",
+        "tonalRamp": ["#3d100d", "#6e1c16", "#a6271f", "#df362b", "#ff594f", "#ff8d86", "#ffc7c4", "#fff0ef"]
+      },
+      "live-green": {
+        "role": "semantic",
+        "displayName": "Live Green",
+        "canonical": "#34c759",
+        "tonalRamp": ["#0c2e15", "#155225", "#1f7d38", "#2aa64b", "#34c759", "#6edb89", "#b2edc1", "#eaf9ee"]
+      },
+      "confirmed-green": {
+        "role": "semantic",
+        "displayName": "Confirmed Green",
+        "canonical": "#1b7e37",
+        "tonalRamp": ["#092912", "#10471f", "#16652c", "#1b7e37", "#3ca158", "#74c28a", "#b7e1c3", "#ecf7ef"]
+      },
+      "confirmed-wash": {
+        "role": "semantic",
+        "displayName": "Confirmed Wash",
+        "canonical": "rgba(52, 199, 89, 0.14)",
+        "tonalRamp": ["#0c2e15", "#155225", "#1f7d38", "#2aa64b", "#34c759", "#6edb89", "#b2edc1", "#eaf9ee"]
+      },
+      "grouped-canvas": {
+        "role": "neutral",
+        "displayName": "Grouped Canvas",
+        "canonical": "#f2f2f7",
+        "tonalRamp": ["#1f1f24", "#3c3c45", "#5c5c66", "#7e7e8a", "#a3a3ad", "#c7c7cf", "#e2e2e9", "#f2f2f7"]
+      },
+      "elevated-paper": {
+        "role": "neutral",
+        "displayName": "Elevated Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#242426", "#454547", "#69696b", "#8e8e90", "#b2b2b5", "#d4d4d6", "#ededef", "#ffffff"]
+      },
+      "inspector-rail": {
+        "role": "neutral",
+        "displayName": "Inspector Rail",
+        "canonical": "#f9f9fb",
+        "tonalRamp": ["#222226", "#404047", "#61616b", "#85858f", "#ababb3", "#ceced4", "#e8e8ed", "#f9f9fb"]
+      },
+      "control-tint": {
+        "role": "neutral",
+        "displayName": "Control Tint",
+        "canonical": "#e5e5ea",
+        "tonalRamp": ["#1f1f24", "#3a3a42", "#595963", "#7a7a85", "#9e9ea8", "#c2c2c9", "#d8d8df", "#f0f0f5"]
+      },
+      "soft-tint": {
+        "role": "neutral",
+        "displayName": "Soft Tint",
+        "canonical": "#efeff4",
+        "tonalRamp": ["#202026", "#3d3d45", "#5d5d66", "#7f7f8a", "#a4a4ad", "#c7c7cf", "#e0e0e8", "#f4f4f8"]
+      },
+      "hairline-separator": {
+        "role": "neutral",
+        "displayName": "Hairline Separator",
+        "canonical": "rgba(60, 60, 67, 0.16)",
+        "tonalRamp": ["#212126", "#3c3c43", "#5a5a63", "#7b7b85", "#9f9fa8", "#c2c2ca", "#dcdce2", "#f2f2f5"]
+      },
+      "ink-primary": {
+        "role": "neutral",
+        "displayName": "Ink Primary",
+        "canonical": "#1c1c1e",
+        "tonalRamp": ["#1c1c1e", "#353538", "#545459", "#75757a", "#99999e", "#bdbdc2", "#dcdce0", "#f2f2f5"]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Ink Secondary",
+        "canonical": "#6e6e73",
+        "tonalRamp": ["#212124", "#3d3d42", "#57575c", "#6e6e73", "#8e8e93", "#b2b2b8", "#d6d6db", "#f0f0f3"]
+      },
+      "ink-tertiary": {
+        "role": "neutral",
+        "displayName": "Ink Tertiary",
+        "canonical": "#8e8e93",
+        "tonalRamp": ["#222226", "#3f3f45", "#5e5e63", "#797980", "#8e8e93", "#b3b3b8", "#d6d6da", "#f1f1f4"]
+      },
+      "frosted-glass": {
+        "role": "neutral",
+        "displayName": "Frosted Glass",
+        "canonical": "rgba(249, 249, 251, 0.82)",
+        "tonalRamp": ["#222226", "#404047", "#61616b", "#85858f", "#ababb3", "#ceced4", "#e8e8ed", "#f9f9fb"]
+      },
+      "oled-canvas": {
+        "role": "neutral",
+        "displayName": "OLED Canvas",
+        "canonical": "#000000",
+        "tonalRamp": ["#000000", "#1c1c1e", "#3a3a3c", "#5c5c60", "#808085", "#a8a8ad", "#d1d1d6", "#f2f2f7"]
+      },
+      "dark-elevated-paper": {
+        "role": "neutral",
+        "displayName": "Dark Elevated Paper",
+        "canonical": "#1c1c1e",
+        "tonalRamp": ["#141416", "#1c1c1e", "#353538", "#545459", "#78787d", "#a1a1a6", "#cdcdd1", "#ededf0"]
+      },
+      "dark-inspector-rail": {
+        "role": "neutral",
+        "displayName": "Dark Inspector Rail",
+        "canonical": "#141416",
+        "tonalRamp": ["#141416", "#26262a", "#414147", "#616169", "#85858d", "#ababb2", "#d0d0d6", "#ededf0"]
+      },
+      "dark-control-tint": {
+        "role": "neutral",
+        "displayName": "Dark Control Tint",
+        "canonical": "#2c2c2e",
+        "tonalRamp": ["#18181a", "#2c2c2e", "#46464a", "#66666b", "#89898f", "#aeaeb5", "#d2d2d6", "#efefef"]
+      },
+      "dark-soft-tint": {
+        "role": "neutral",
+        "displayName": "Dark Soft Tint",
+        "canonical": "#242426",
+        "tonalRamp": ["#161618", "#242426", "#3e3e42", "#5e5e63", "#828287", "#a8a8ad", "#cfcfd4", "#eeeef0"]
+      },
+      "dark-hairline-separator": {
+        "role": "neutral",
+        "displayName": "Dark Hairline Separator",
+        "canonical": "rgba(84, 84, 88, 0.45)",
+        "tonalRamp": ["#1e1e21", "#38383d", "#545458", "#737378", "#96969c", "#babac0", "#dadadf", "#f1f1f4"]
+      },
+      "dark-ink-primary": {
+        "role": "neutral",
+        "displayName": "Dark Ink Primary",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#242426", "#454547", "#69696b", "#8e8e90", "#b2b2b5", "#d4d4d6", "#ededef", "#ffffff"]
+      },
+      "dark-ink-secondary": {
+        "role": "neutral",
+        "displayName": "Dark Ink Secondary",
+        "canonical": "#98989d",
+        "tonalRamp": ["#232326", "#424247", "#636369", "#7f7f85", "#98989d", "#babac0", "#dadade", "#f2f2f5"]
+      },
+      "dark-ink-tertiary": {
+        "role": "neutral",
+        "displayName": "Dark Ink Tertiary",
+        "canonical": "#636366",
+        "tonalRamp": ["#202022", "#3b3b3e", "#525256", "#636366", "#87878c", "#adadb2", "#d2d2d6", "#efeff2"]
+      },
+      "dark-accent-blue": {
+        "role": "primary",
+        "displayName": "Dark Accent Blue",
+        "canonical": "#0060cc",
+        "tonalRamp": ["#0a203b", "#0e3769", "#054d9e", "#0060cc", "#3180de", "#6da8eb", "#b4d3f6", "#ecf4fd"]
+      },
+      "dark-link-blue": {
+        "role": "primary",
+        "displayName": "Dark Link Blue",
+        "canonical": "#58aaff",
+        "tonalRamp": ["#0d2642", "#144275", "#1c63b0", "#2f85e3", "#58aaff", "#87c3ff", "#c1e0ff", "#edf6ff"]
+      },
+      "dark-today-crimson": {
+        "role": "semantic",
+        "displayName": "Dark Today Crimson",
+        "canonical": "#d92630",
+        "tonalRamp": ["#3d0c0f", "#6c1419", "#a31c24", "#d92630", "#e8545c", "#f1898f", "#f9c4c7", "#fdedee"]
+      },
+      "dark-danger-coral": {
+        "role": "semantic",
+        "displayName": "Dark Danger Coral",
+        "canonical": "#ff6961",
+        "tonalRamp": ["#421411", "#78241f", "#b33830", "#e64f47", "#ff6961", "#ff9691", "#ffc9c7", "#fff0ef"]
+      },
+      "dark-live-green": {
+        "role": "semantic",
+        "displayName": "Dark Live Green",
+        "canonical": "#30d158",
+        "tonalRamp": ["#0b2e14", "#145424", "#1d8237", "#26ad49", "#30d158", "#6de08a", "#b1efc1", "#e9faee"]
+      },
+      "dark-frosted-glass": {
+        "role": "neutral",
+        "displayName": "Dark Frosted Glass",
+        "canonical": "rgba(28, 28, 30, 0.80)",
+        "tonalRamp": ["#141416", "#1c1c1e", "#353538", "#545459", "#78787d", "#a1a1a6", "#cdcdd1", "#ededf0"]
+      },
+      "doctor-blue": {
+        "role": "categorical",
+        "displayName": "Doctor Blue",
+        "canonical": "#007aff",
+        "tonalRamp": ["#082342", "#0c3f7a", "#065cb8", "#007aff", "#3f9aff", "#7cbaff", "#beddff", "#edf6ff"]
+      },
+      "doctor-teal": {
+        "role": "categorical",
+        "displayName": "Doctor Teal",
+        "canonical": "#00a68c",
+        "tonalRamp": ["#072c26", "#0b5045", "#077a67", "#00a68c", "#2cc2aa", "#6fd8c6", "#b6ece3", "#eaf9f6"]
+      },
+      "doctor-violet": {
+        "role": "categorical",
+        "displayName": "Doctor Violet",
+        "canonical": "#af52de",
+        "tonalRamp": ["#2d123b", "#50206b", "#7c34a3", "#af52de", "#c57ae9", "#daa5f2", "#edd2fa", "#f9f0fd"]
+      },
+      "doctor-rose": {
+        "role": "categorical",
+        "displayName": "Doctor Rose",
+        "canonical": "#ff2d55",
+        "tonalRamp": ["#400b15", "#731326", "#b01d3a", "#e6264b", "#ff2d55", "#ff758f", "#ffb8c6", "#ffedf0"]
+      },
+      "doctor-orange": {
+        "role": "categorical",
+        "displayName": "Doctor Orange",
+        "canonical": "#ff9500",
+        "tonalRamp": ["#3d2300", "#6e4000", "#a66100", "#db8000", "#ff9500", "#ffb54d", "#ffd9a3", "#fff4e5"]
+      },
+      "doctor-indigo": {
+        "role": "categorical",
+        "displayName": "Doctor Indigo",
+        "canonical": "#5856d6",
+        "tonalRamp": ["#17163d", "#29286e", "#3f3ea6", "#5856d6", "#7e7ce2", "#a9a8ec", "#d4d3f6", "#f1f1fc"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Desktop month header button (.month-bar h1 button); pairs bold month name with 350-weight year suffix."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Sign-in and onboarding card title (.entry h1)."
+      },
+      "mobile-title": {
+        "displayName": "Mobile Title",
+        "purpose": "Sticky mobile top bar heading (.mobile-bar h1) for month trigger and tab names."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "In-sheet screen headings (h3) and centered day review dates."
+      },
+      "sheet-title": {
+        "displayName": "Sheet Title",
+        "purpose": "Centered modal/bottom sheet header titles (.sheet-head h2) and desktop inspector rail headings (.rail h2)."
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Grouped subsection headers (h4) inside sheets and stacked tab views."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default interface prose, list rows, and control copy (inputs enforce max(16px, 1rem) floor)."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Timestamps, hints, subtitles, and metadata lines (small, .hint)."
+      },
+      "event-capsule": {
+        "displayName": "Event Capsule",
+        "purpose": "Month-grid shift capsules (.strip-label) with tabular numerals and container-query degradation."
+      },
+      "tab-label": {
+        "displayName": "Tab Label",
+        "purpose": "Mobile 4-tab bottom navigation bar captions (.tab-bar button)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "window-light",
+        "value": "0 12px 36px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04)",
+        "purpose": "Outer desktop split window (.window) and centered sign-in card (.entry section) in light mode."
+      },
+      {
+        "name": "window-dark",
+        "value": "0 18px 48px rgba(0, 0, 0, 0.45)",
+        "purpose": "Outer desktop split window and sign-in card against OLED black in dark mode."
+      },
+      {
+        "name": "dialog-sheet",
+        "value": "0 24px 72px rgba(0, 0, 0, 0.24)",
+        "purpose": "Native modal dialog and mobile bottom sheet elevation above rgba(0, 0, 0, 0.38) backdrop."
+      },
+      {
+        "name": "app-icon",
+        "value": "0 1px 3px rgba(0, 0, 0, 0.08)",
+        "purpose": "Subtle edge lift on the Callweek squircle app icon (.app-icon)."
+      },
+      {
+        "name": "segmented-active",
+        "value": "0 1px 3px rgba(0, 0, 0, 0.12)",
+        "purpose": "Active tab pill inside the segmented control (.tabs button[aria-pressed=true])."
+      },
+      {
+        "name": "switch-knob",
+        "value": "0 1px 3px rgba(0, 0, 0, 0.22)",
+        "purpose": "Circular white sliding thumb inside the iOS Urgent switch (.toggle input::before)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "interactive-surface",
+        "value": "160ms ease",
+        "purpose": "Background-color, color, and border-color transitions on buttons and links."
+      },
+      {
+        "name": "press-opacity",
+        "value": "150ms ease",
+        "purpose": "Tap and active press opacity fade (opacity: 0.62) on buttons and links."
+      },
+      {
+        "name": "switch-toggle",
+        "value": "180ms ease",
+        "purpose": "Track color and thumb translateX(20px) animation on the iOS switch toggle."
+      },
+      {
+        "name": "sheet-in",
+        "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Desktop dialog entrance rising 14px from 0.4 opacity."
+      },
+      {
+        "name": "sheet-up",
+        "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Mobile bottom sheet entrance rising 32px from 0.7 opacity."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "Global prefers-reduced-motion override disabling all animations and transitions."
+      }
+    ],
+    "breakpoints": [
+      { "name": "tablet-max", "value": "980px" },
+      { "name": "desktop-min", "value": "768px" },
+      { "name": "mobile-max", "value": "767px" },
+      { "name": "compact-phone", "value": "390px" },
+      { "name": "narrow-phone", "value": "375px" },
+      { "name": "strip-hide-time", "value": "96px" },
+      { "name": "strip-compact", "value": "68px" },
+      { "name": "strip-initials", "value": "2.5rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-emphasis CTA for submitting swaps, accepting trades, signing in, and installing the PWA.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>Accept as Maya</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 11px 18px; border: 0; border-radius: 12px; background: #0055b8; color: #ffffff; font: 600 15px/1.42 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; letter-spacing: -0.01em; cursor: pointer; transition: background-color 160ms ease, opacity 150ms ease, filter 160ms ease; } .ds-btn-primary:hover { filter: brightness(0.94); } .ds-btn-primary:active { opacity: 0.62; } .ds-btn-primary:focus-visible { outline: 2.5px solid #0055b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Tinted secondary action for sharing links, saving settings, correcting shifts, or returning to the month grid.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"18\" cy=\"5\" r=\"3\"/><circle cx=\"6\" cy=\"12\" r=\"3\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><line x1=\"8.59\" x2=\"15.42\" y1=\"13.51\" y2=\"17.49\"/><line x1=\"15.41\" x2=\"8.59\" y1=\"6.51\" y2=\"10.49\"/></svg>Share trade link</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 11px 18px; border: 0; border-radius: 12px; background: #e5e5ea; color: #0055b8; font: 600 15px/1.42 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; letter-spacing: -0.01em; cursor: pointer; transition: background-color 160ms ease, opacity 150ms ease, filter 160ms ease; } .ds-btn-secondary:hover { filter: brightness(0.96); } .ds-btn-secondary:active { opacity: 0.62; } .ds-btn-secondary:focus-visible { outline: 2.5px solid #0055b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Destructive Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary-danger",
+      "description": "Tinted destructive confirmation button for declining requests, confirming withdrawals, or signing out.",
+      "html": "<button type=\"button\" class=\"ds-btn-danger\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><polyline points=\"16 17 21 12 16 7\"/><line x1=\"21\" x2=\"9\" y1=\"12\" y2=\"12\"/></svg>Sign out</button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 11px 18px; border: 0; border-radius: 12px; background: #e5e5ea; color: #b5121d; font: 600 15px/1.42 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; letter-spacing: -0.01em; cursor: pointer; transition: background-color 160ms ease, opacity 150ms ease, filter 160ms ease; } .ds-btn-danger:hover { filter: brightness(0.96); } .ds-btn-danger:active { opacity: 0.62; } .ds-btn-danger:focus-visible { outline: 2.5px solid #0055b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Calendar Event Capsules",
+      "kind": "custom",
+      "refersTo": "event-capsule",
+      "description": "Signature full-fill rounded capsules distinguishing confirmed coverage, dashed pending proposals, and hatched starting drafts.",
+      "html": "<div class=\"ds-strip-stack\"><div class=\"ds-strip ds-strip-confirmed\"><span class=\"ds-strip-dot\" aria-hidden=\"true\"></span><span>Maya · 7 AM</span></div><div class=\"ds-strip ds-strip-proposed\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/></svg><span>Alex · 7 PM</span></div><div class=\"ds-strip ds-strip-draft\"><span>Draft · Sam</span></div></div>",
+      "css": ".ds-strip-stack { display: grid; gap: 6px; width: 220px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; } .ds-strip { display: flex; align-items: center; gap: 5px; height: 23px; padding: 0 7px; border-radius: 6px; font-size: 12.3px; font-weight: 620; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; } .ds-strip-confirmed { background: #dcebff; color: #004999; } .ds-strip-dot { width: 6px; height: 6px; border-radius: 50%; background: #007aff; flex: none; } .ds-strip-proposed { background: #eefaf6; color: #005848; border: 1.25px dashed #00a68c; } .ds-strip-draft { background: repeating-linear-gradient(130deg, #ffffff 0 4px, rgba(175, 82, 222, 0.14) 4px 7px); color: #64218c; border: 1px dotted #64218c; }"
+    },
+    {
+      "name": "On Call Now Bar",
+      "kind": "card",
+      "refersTo": "oncall-bar",
+      "description": "Compact mobile live-coverage bar above the month grid answering who is on call right now and when the next handoff starts.",
+      "html": "<button type=\"button\" class=\"ds-oncall-bar\"><span class=\"ds-avatar\" aria-hidden=\"true\">MC</span><span class=\"ds-oncall-copy\"><span class=\"ds-oncall-primary\"><i class=\"ds-live-dot\" aria-hidden=\"true\"></i><strong>Dr. Maya Chen</strong><span class=\"ds-oncall-tag\">On call</span></span><small>Next: Alex · Mon, Jan 5 7:00 AM</small></span><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6e6e73\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button>",
+      "css": ".ds-oncall-bar { display: flex; align-items: center; gap: 11px; width: 340px; min-height: 60px; padding: 10px 16px; border: 0; border-bottom: 1px solid rgba(60, 60, 67, 0.16); background: #ffffff; color: #1c1c1e; text-align: left; font: 400 15px/1.42 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; cursor: pointer; transition: background-color 160ms ease, opacity 150ms ease; } .ds-oncall-bar:hover { background: #f9f9fb; } .ds-oncall-bar:active { opacity: 0.62; } .ds-oncall-bar:focus-visible { outline: 2.5px solid #0055b8; outline-offset: -2px; } .ds-avatar { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #dcebff; color: #004999; font-size: 12.6px; font-weight: 660; flex: none; } .ds-oncall-copy { flex: 1; min-width: 0; display: grid; gap: 2px; } .ds-oncall-primary { display: flex; align-items: center; gap: 7px; } .ds-oncall-primary strong { font-size: 14.7px; font-weight: 620; } .ds-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #34c759; flex: none; } .ds-oncall-tag { font-size: 11.7px; font-weight: 600; color: #1b7e37; background: rgba(52, 199, 89, 0.14); padding: 2px 7px; border-radius: 999px; } .ds-oncall-copy small { font-size: 12.45px; color: #6e6e73; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Mobile 4-Tab Frosted Bar",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "Fixed iOS translucent bottom navigation bar with Calendar, Trades (with unread crimson badge), Hours, and Account tabs.",
+      "html": "<nav class=\"ds-tab-bar\" aria-label=\"Primary navigation\"><button type=\"button\" class=\"ds-tab\" aria-current=\"page\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><line x1=\"16\" x2=\"16\" y1=\"2\" y2=\"6\"/><line x1=\"8\" x2=\"8\" y1=\"2\" y2=\"6\"/><line x1=\"3\" x2=\"21\" y1=\"10\" y2=\"10\"/></svg><span>Calendar</span></button><button type=\"button\" class=\"ds-tab\"><span class=\"ds-tab-icon\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/></svg><b class=\"ds-badge\">2</b></span><span>Trades</span></button><button type=\"button\" class=\"ds-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"12 6 12 12 16 14\"/></svg><span>Hours</span></button><button type=\"button\" class=\"ds-tab\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg><span>Account</span></button></nav>",
+      "css": ".ds-tab-bar { display: grid; grid-template-columns: repeat(4, 1fr); width: 360px; padding: 4px 6px 6px; background: rgba(249, 249, 251, 0.82); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-top: 1px solid rgba(60, 60, 67, 0.16); font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; } .ds-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px; border: 0; border-radius: 10px; background: none; color: #6e6e73; font-size: 10.5px; font-weight: 560; cursor: pointer; transition: color 160ms ease, opacity 150ms ease; } .ds-tab[aria-current=page] { color: #0055b8; font-weight: 640; } .ds-tab:hover { opacity: 0.78; } .ds-tab:active { opacity: 0.62; } .ds-tab:focus-visible { outline: 2.5px solid #0055b8; outline-offset: -2px; } .ds-tab-icon { position: relative; display: inline-flex; } .ds-badge { position: absolute; top: -5px; right: -11px; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 5px; border-radius: 999px; background: #c91823; color: #ffffff; font-size: 9.9px; font-weight: 660; font-variant-numeric: tabular-nums; line-height: 1; }"
+    },
+    {
+      "name": "Inset Grouped List Row",
+      "kind": "card",
+      "refersTo": "grouped-row",
+      "description": "iOS Settings-style grouped surface with 14px radius, 1px hairline dividers, and 52px minimum row height.",
+      "html": "<div class=\"ds-list\"><button type=\"button\" class=\"ds-row\"><span class=\"ds-row-lead\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#0055b8\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/><path d=\"M10 16h4\"/><path d=\"M12 14v4\"/></svg><span class=\"ds-row-copy\"><span>Google Calendar</span><small>Synced with Google</small></span></span><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6e6e73\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button><button type=\"button\" class=\"ds-row\"><span class=\"ds-row-lead\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#0055b8\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\"/><path d=\"M12 18h.01\"/></svg><span>Add to Home Screen</span></span><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#6e6e73\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg></button></div>",
+      "css": ".ds-list { width: 340px; background: #ffffff; border: 1px solid rgba(60, 60, 67, 0.16); border-radius: 14px; overflow: hidden; font: 400 15px/1.42 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; } .ds-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; padding: 12px 15px; border: 0; background: #ffffff; color: #1c1c1e; text-align: left; font: inherit; cursor: pointer; transition: background-color 160ms ease, opacity 150ms ease; } .ds-row + .ds-row { border-top: 1px solid rgba(60, 60, 67, 0.16); } .ds-row:hover { background: #f9f9fb; } .ds-row:active { opacity: 0.62; } .ds-row:focus-visible { outline: 2.5px solid #0055b8; outline-offset: -2px; } .ds-row-lead { display: inline-flex; align-items: center; gap: 8px; } .ds-row-copy { display: grid; gap: 2px; } .ds-row-copy small { font-size: 12px; color: #6e6e73; }"
+    },
+    {
+      "name": "Form Input & iOS Toggle",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "16px-floor text input preventing iOS Safari auto-zoom paired with a native 50x30 iOS toggle switch row.",
+      "html": "<div class=\"ds-form-demo\"><label class=\"ds-label\">Google Calendar email<input class=\"ds-input\" type=\"email\" placeholder=\"doctor@example.org\" /></label><label class=\"ds-toggle\"><span>Urgent</span><input class=\"ds-switch\" type=\"checkbox\" role=\"switch\" checked /></label></div>",
+      "css": ".ds-form-demo { display: grid; gap: 12px; width: 320px; font: 400 15px/1.42 -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #1c1c1e; } .ds-label { display: block; font-size: 13.65px; font-weight: 560; } .ds-input { display: block; width: 100%; box-sizing: border-box; min-height: 44px; margin-top: 6px; padding: 9px 12px; border: 1px solid rgba(60, 60, 67, 0.16); border-radius: 11px; background: #ffffff; color: #1c1c1e; font: 430 16px/1.35 inherit; } .ds-input:focus-visible { outline: 2.5px solid #0055b8; outline-offset: 2px; } .ds-toggle { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 15px; border: 1px solid rgba(60, 60, 67, 0.16); border-radius: 14px; background: #ffffff; font-size: 13.65px; font-weight: 560; } .ds-switch { appearance: none; margin: 0; width: 50px; height: 30px; padding: 2px; border-radius: 16px; background: #e5e5ea; cursor: pointer; transition: background-color 180ms ease; } .ds-switch::before { content: ''; display: block; width: 26px; height: 26px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); transition: transform 180ms ease; } .ds-switch:checked { background: #34c759; } .ds-switch:checked::before { transform: translateX(20px); } .ds-switch:focus-visible { outline: 2.5px solid #0055b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Filter Control",
+      "kind": "chip",
+      "refersTo": "segmented-tab-active",
+      "description": "Apple-style segmented track used in the Trades history view to filter All, Pending, and Approved requests.",
+      "html": "<div class=\"ds-tabs\" role=\"group\" aria-label=\"Request status\"><button type=\"button\" class=\"ds-tabs-btn\" aria-pressed=\"true\">All</button><button type=\"button\" class=\"ds-tabs-btn\" aria-pressed=\"false\">Pending</button><button type=\"button\" class=\"ds-tabs-btn\" aria-pressed=\"false\">Approved</button></div>",
+      "css": ".ds-tabs { display: flex; gap: 2px; width: 320px; padding: 2px; border-radius: 10px; background: #e5e5ea; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; } .ds-tabs-btn { flex: 1; min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: #1c1c1e; font-size: 13.2px; font-weight: 560; cursor: pointer; transition: background-color 160ms ease, opacity 150ms ease; } .ds-tabs-btn[aria-pressed=true] { background: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); } .ds-tabs-btn:hover { opacity: 0.84; } .ds-tabs-btn:active { opacity: 0.62; } .ds-tabs-btn:focus-visible { outline: 2.5px solid #0055b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Pills & Feedback Notices",
+      "kind": "chip",
+      "refersTo": "status-pill-approved",
+      "description": "Pill badges for request and Google-sync status paired with tinted inline confirmation and error alerts.",
+      "html": "<div class=\"ds-feedback-demo\"><div class=\"ds-pill-row\"><span class=\"ds-status ds-status-approved\">Approved</span><span class=\"ds-status ds-status-pending\">Pending</span><span class=\"ds-status\">Withdrawn</span></div><div class=\"ds-success\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/></svg><span>Address saved for review.</span></div><div class=\"ds-notice\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/></svg><span>Displayed coverage may be out of date.</span></div></div>",
+      "css": ".ds-feedback-demo { display: grid; gap: 10px; width: 320px; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; } .ds-pill-row { display: flex; gap: 8px; flex-wrap: wrap; } .ds-status { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #efeff4; color: #6e6e73; font-size: 11.4px; font-weight: 600; } .ds-status-approved { background: rgba(52, 199, 89, 0.14); color: #1b7e37; } .ds-status-pending { background: rgba(0, 85, 184, 0.12); color: #0055b8; } .ds-success, .ds-notice { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: 12px; font-size: 13.8px; line-height: 1.42; } .ds-success { background: rgba(52, 199, 89, 0.14); color: #1b7e37; } .ds-notice { background: rgba(255, 59, 48, 0.10); color: #b5121d; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Native Call Calendar",
+    "overview": "Callweek is designed as a calm, high-precision native calendar utility for small physician on-call teams. Built for quick glances in bright exam rooms and dark call rooms alike, the interface follows Apple Human Interface Guidelines for iOS and macOS: cool grouped neutral canvases, crisp single-pixel hairlines, translucent frosted navigation bars, inset grouped lists, and full-fill tinted event capsules. Every visual choice serves operational clarity so a doctor can answer \"who is on call right now, when is my next handoff, and what needs my approval?\" in a single second.\n\nAgreement state is encoded directly into surface geometry rather than decorative chrome. Confirmed shifts occupy solid tinted capsules; pending swap proposals stay visually provisional inside dashed outlines; unverified starting-roster drafts carry diagonal hatching. By refusing bloated enterprise dashboard grids, marketing hero cards, and one-sided accent-stripe list rows, the interface keeps the agreed clinical schedule unmistakable and trustworthy across both standalone mobile PWA installations and desktop split-window sessions.",
+    "keyCharacteristics": [
+      "Dual-mode Apple HIG surfaces: Grouped cool-gray light canvas (#f2f2f7) with pure white cards (#ffffff) and true OLED black dark canvas (#000000) with elevated charcoal surfaces (#1c1c1e).",
+      "WCAG AA clinical legibility: Deepened interactive blues (#0055b8 light, #58aaff dark links) and darkened crimson/green inks ensure >= 4.5:1 text contrast on both light and dark surfaces.",
+      "Agreement-encoded calendar capsules: Full-fill rounded capsules differentiate confirmed coverage, dashed pending proposals, and diagonally hatched drafts without one-sided left border bars.",
+      "Native mobile and desktop shells: Mobile (<= 767px) opens to a sticky frosted header, compact On Call Now bar, swipeable month grid, slide-up bottom sheets, and 4-tab frosted bottom navigation; desktop (>= 768px) frames a centered macOS Calendar split window with an inspector rail.",
+      "Touch and ledger precision: Strict 44px minimum mobile touch targets, 16px input font floor to stop iOS Safari auto-zoom, safe-area inset awareness, and tabular numerals on every date, duration, and hour balance."
+    ],
+    "rules": [
+      {
+        "name": "The Earned Crimson Rule",
+        "body": "Crimson (#c91823 / #b5121d) is strictly reserved for Today's date circle, unread action badges, urgent flags, and error or destructive states. Never spend red on routine navigation, marketing banners, or neutral highlights; if something is red in Callweek, it means either \"right now\" or \"act carefully.\"",
+        "section": "colors"
+      },
+      {
+        "name": "The Full-Fill Capsule Rule",
+        "body": "Doctor coverage on the month grid is always rendered as a full-fill rounded capsule (--wash background, --ink text, 6px solid --marker dot) rather than a white card with a thick left accent border. Pending proposals switch to a 42% wash mix with a 1.25px dashed var(--marker) perimeter so unapproved ideas never visually masquerade as confirmed call.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dual-Mode Contrast Rule",
+        "body": "Every interactive foreground and text ink must maintain >= 4.5:1 WCAG AA contrast in both light and dark modes. That is why Callweek separates --accent (#0055b8 light / #0060cc dark) from --link (#0055b8 light / #58aaff dark) and uses deepened --good (#1b7e37) and --danger (#b5121d) inks in light mode instead of raw neon fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Ledger Rule",
+        "body": "Every numeric date, handoff timestamp, elapsed duration, hour balance, and unread count (.day, .strip-label, .owes, .upcoming small, .feature-leg small, .oncall-copy small, .request-row small, .interval, .timeline li small, .duration, .badge) sets font-variant-numeric: tabular-nums. Columns of dates and shift hours must never jitter horizontally as figures update.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-Inside-Frosted Rule",
+        "body": "Cards, grouped lists, shift forms, and rail panels inside the application never cast drop shadows — they separate from the grouped canvas through surface tone (--paper on --page) and a 1px solid var(--line) border. Depth is expressed only at window, modal, and frosted-bar boundaries.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use full-fill tinted rounded capsules (6px desktop / 5px mobile radius, --wash fill, --ink text, leading --marker dot) for confirmed shifts, and reserve 1.25px dashed perimeters for pending proposals and 130deg hatched fills for unverified drafts.",
+      "Do preserve 44px minimum touch targets on every mobile interactive control and font-size: max(16px, 1rem) on every <input>, <select>, and <textarea> so iOS Safari never auto-zooms.",
+      "Do apply font-variant-numeric: tabular-nums on every calendar day, handoff timestamp, shift duration, hour balance, and unread badge.",
+      "Do pair frosted navigation and sheet bars (--glass) with backdrop-filter: saturate(180%) blur(20px), a 1px solid var(--line) divider, and env(safe-area-inset-top) / env(safe-area-inset-bottom) padding for iOS standalone PWA mode.",
+      "Do respect both @media (prefers-color-scheme: dark) (true #000000 OLED canvas with #1c1c1e surfaces and #58aaff links) and @media (prefers-reduced-motion: reduce) across every new component.",
+      "Do keep in-app copy in plain, calm 7th-grade English and keep all repository examples, demos, and documentation strictly fictional."
+    ],
+    "donts": [
+      "Don't add one-sided thick left-border accent stripes (border-left: 3px solid ...) to calendar strips, inset grouped list rows, or cards.",
+      "Don't use crimson (#c91823 / #b5121d) for primary buttons, neutral navigation, or decorative highlights; reserve it strictly for Today's date, unread badges, urgent indicators, and destructive/error states.",
+      "Don't use raw #007aff or #34c759 as light-mode text ink on white or tinted backgrounds where contrast drops below WCAG AA 4.5:1; use --link (#0055b8) and --good (#1b7e37) instead.",
+      "Don't add drop shadows to inner grouped cards, list rows, or form fieldsets; rely on --paper over --page tonal contrast and 1px solid var(--line) hairlines.",
+      "Don't introduce third-party web fonts, marketing hero sections, or enterprise dashboard KPI grids into the Operate-mode calendar shell.",
+      "Don't break mutual-consent visual boundaries by styling pending proposals or unreviewed Google edits identically to confirmed coverage."
+    ]
+  }
+}
