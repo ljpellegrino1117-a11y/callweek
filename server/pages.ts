@@ -64,24 +64,12 @@ export function reviewPage(store: Store, actor: string, now: number) {
     return '<p><strong>'+name(d.id)+'</strong> · '+ (row?fmt.format(Number(row.at)):'Waiting') +'</p>'
   }).join('')
   if (ledger.requests.some(r=>r.imported)) {
-    const action = release ? '<p>Everyone confirmed on '+fmt.format(release.at)+'.</p>'
-      : pending ? '<p>Finish pending requests in History before turning on sync.</p>'
-      : own ? '<p>You confirmed. Waiting for the rest of the team.</p>'
-      : `<form action="/api/review/sign" method="post">
-          <input type="hidden" name="version" value="${version}">
-          <button>Confirm for Google Calendar</button>
-        </form>`
     return page('Google Calendar',actor,`
       <p>${escape(team.name)} · ${name(actor)}</p>
       <section>
         <h2>Calendar sync</h2>
-        <p>Your shifts are confirmed in Callweek. Sync lets the team see those shifts in Google Calendar.</p>
-        <p>Updates start once everyone confirms and your organizer checks access.</p>
-        ${action}
-      </section>
-      <section>
-        <h2>Team confirmations · Version ${release?.version ?? version}</h2>
-        ${members}
+        <p>Your starting shifts are confirmed in Callweek and Google Calendar sync is live.</p>
+        <p>No team sign-off is required. Save your Google Calendar email in <a href="/">Calendars</a> so your organizer can share calendar access with you.</p>
       </section>`)
   }
   const confirm = open || pending ? '<p>Resolve each draft and all pending requests before signing.</p>'

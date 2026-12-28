@@ -77,17 +77,17 @@ const rule = z.object({
 
 export type Target = { doctor: string; id: string; path: string; namespace: string }
 
-export async function checkTargets(config: GoogleConfig, team: Team, api: CalendarApi, preflight = false) {
+export async function checkTargets(config: GoogleConfig, team: Team, api: CalendarApi, _preflight = false) {
   const { namespace, accounts, calendars } = config
   const service = 'clientEmail' in config ? config : undefined
   const writer = service?.clientEmail.toLowerCase()
-  const allowMissingReaders = !!service && preflight
+  const allowMissingReaders = !!service
   let owner = service?.ownerEmail.toLowerCase()
   const targets: Target[] = []
   const emails = new Set<string>()
   if (typeof namespace !== 'string' || !/^[\w-]{1,128}$/.test(namespace) || !accounts || !calendars ||
-    [accounts, calendars].some(map => Object.keys(map).length !== team.doctors.length) ||
-    (service && (!writer || !owner || accounts[service.ownerDoctor]?.toLowerCase() !== owner))) {
+    [accounts, calendars].some(map => Object.keys(map).length !== team.doctors.length || team.doctors.some(d => !Object.hasOwn(map, d.id))) ||
+    (service && (!writer || !owner || !team.doctors.some(d => d.id === service.ownerDoctor) || accounts[service.ownerDoctor]?.toLowerCase() !== owner))) {
     throw new Error('Invalid Google Calendar configuration')
   }
   for (const { id: doctor } of team.doctors) {
@@ -102,6 +102,11 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     targets.push({ doctor, id, path: 'calendars/' + encodeURIComponent(id), namespace })
   }
 
+  const shared = new Set(
+    service
+      ? team.doctors.filter(d => d.id === service.ownerDoctor || !!accounts[d.id]).map(d => d.id)
+      : team.doctors.map(d => d.id)
+  )
   const names = new Set<string>()
   for (const [i, target] of targets.entries()) {
     let dataOwner: string | undefined
@@ -122,7 +127,7 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     }
     const expected = new Set(emails)
     if (writer) expected.add(writer)
-    const editor = service && target.doctor !== service.ownerDoctor ? accounts[target.doctor]?.toLowerCase() : undefined
+    const editor = service && target.doctor !== service.ownerDoctor ? accounts[target.doctor]?.toLowerCase() || undefined : undefined
     let self = false
     let manager: string | undefined
     for (const raw of await listAll(api, target.path + '/acl')) {
@@ -144,7 +149,14 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
       !manager || (owner && owner !== manager) || (dataOwner && dataOwner.toLowerCase() !== manager)) {
       throw new Error('Calendar owner or readers do not match the configured team')
     }
+    if (service) {
+      for (const { id: doctor } of team.doctors) {
+        if (doctor === service.ownerDoctor) continue
+        const email = accounts[doctor]?.toLowerCase()
+        if (!email || expected.has(email)) shared.delete(doctor)
+      }
+    }
     owner = manager
   }
-  return targets
+  return { targets, sharedDoctors: [...shared] }
 }

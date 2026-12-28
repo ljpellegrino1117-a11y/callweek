@@ -308,7 +308,8 @@ function CalendarAddress({actor}:{actor:string}) {
 
 export function Calendars() {
   const { data: { team, actor, demo, publication: pub, reviewAvailable, syncConfirmation } } = useDesk()
-  const address=!demo && pub.mode==='off' && <CalendarAddress key={actor} actor={actor}/>
+  const shared = !pub.sharedDoctors || pub.sharedDoctors.includes(actor)
+  const address=!demo && (pub.mode==='off' || !shared) && <CalendarAddress key={actor} actor={actor}/>
   if (reviewAvailable || syncConfirmation) return <>
     <h3>{reviewAvailable?'Starting roster under review':'Google Calendar'}</h3>
     {pub.message && <p className={pub.status==='error'?'danger':''}>{pub.message}</p>}
@@ -323,9 +324,14 @@ export function Calendars() {
       {pub.mode==='demo'?'Demo calendars are offline.':calendarStatus(pub)}
       {pub.lastSync!==null && <small>Last sync · {stamp(pub.lastSync,team)}</small>}
     </p>
+    {pub.mode==='google' && !shared && <p>
+      {pub.addressSavedDoctors?.includes(actor)
+        ? 'Your email is saved. Your organizer still needs to share Google Calendar access with you before you can add these calendars.'
+        : 'Save your Google Calendar email below so your organizer can share Google Calendar access with you.'}
+    </p>}
     {address}
     {pub.message && <p>{pub.message}</p>}
-    {pub.calendars.length>0 && <>
+    {pub.calendars.length>0 && shared && <>
       <p>On a computer, click your name to add your shifts to Google Calendar. Sign in with the email you gave your team.</p>
       <div className="list">
         {pub.calendars.filter(c=>c.url.startsWith('https://')).sort((a,b)=>Number(b.doctor===actor)-Number(a.doctor===actor)).map(c=>

@@ -51,21 +51,48 @@ test('service settings bind to one private installation and only the owner sees 
   assert.throws(()=>publisher({store,demo:false,config:{...service,installationId:'wrong'},now}),/different installation/)
   assert.throws(()=>publisher({store,demo:false,config:{...service,ownerDoctor:'missing'},now}),/name an owner/)
   const host='call.example.org',origin='https://'+host
-  const {app}=await buildApp({store,now,origin,demo:false,config:settings})
+  const {app}=await buildApp({store,now,origin,demo:false,config:settings,send:async()=>({sharedDoctors:['a']})})
   t.after(async()=>{await app.close();store.close()})
+  store.setPassword('b','fixture')
   const cookie=(actor:string)=>'__Host-cw_team='+store.startSession(actor,start)
   const url='/api/calendar-address'
   const owner=cookie('a'),other=cookie('b')
   assert.deepEqual((await app.inject({url,headers:{host,cookie:owner}})).json(),{email:service.ownerEmail})
   assert.deepEqual((await app.inject({url,headers:{host,cookie:other}})).json(),{email:null})
+  assert.equal((await app.inject({url:'/api/calendar-addresses',headers:{host}})).statusCode,401)
+  assert.equal((await app.inject({url:'/api/calendar-addresses',headers:{host,cookie:other}})).statusCode,403)
+  assert.equal((await app.inject({url:'/api/calendar-addresses',headers:{host,cookie:owner,'x-callweek-actor':'b'}})).statusCode,401)
+  assert.deepEqual((await app.inject({url:'/api/calendar-addresses',headers:{host,cookie:owner}})).json(),{
+    addresses:{a:service.ownerEmail,b:null}
+  })
+  assert.equal((await app.inject({url,method:'POST',headers:{host,origin,cookie:other,'x-callweek-actor':'b'},
+    payload:{email:'b@example.org'}})).statusCode,200)
+  assert.deepEqual((await app.inject({url:'/api/calendar-addresses',headers:{host,cookie:owner}})).json(),{
+    addresses:{a:service.ownerEmail,b:'b@example.org'}
+  })
   assert.equal((await app.inject({url,method:'POST',headers:{host,origin,cookie:owner,'x-callweek-actor':'a'},
     payload:{email:'wrong@example.org'}})).statusCode,409)
   assert.equal(store.calendarAddress('a'),null)
-  for(const path of ['/api/state','/api/export']){
-    const result=await app.inject({url:path,headers:{host,cookie:other}})
-    assert.equal(result.statusCode,200)
-    assert.doesNotMatch(result.body,/@|%40|sample-key|serviceaccount|ownerEmail/)
+  for (const sessionCookie of [owner, other]) {
+    const exported=await app.inject({url:'/api/export',headers:{host,cookie:sessionCookie}})
+    assert.equal(exported.statusCode,200)
+    assert.doesNotMatch(exported.body,/@|%40|sample-key|serviceaccount|ownerEmail/)
+    const state=await app.inject({url:'/api/state',headers:{host,cookie:sessionCookie}})
+    assert.equal(state.statusCode,200)
+    assert.doesNotMatch(state.body,/@|example\.org|sample-key|serviceaccount|ownerEmail/)
+    const snapshot=state.json()
+    assert.doesNotMatch(JSON.stringify({...snapshot,publication:{...snapshot.publication,calendars:[]}}),/@|%40|sample-key|serviceaccount|ownerEmail/)
+    assert.deepEqual(snapshot.publication.addressSavedDoctors,['b'])
   }
+})
+
+test('calendar-addresses endpoint returns 403 without a dedicated service config',async t=>{
+  const store=createDatabase(':memory:',setup,start)
+  const host='call.example.org',origin='https://'+host
+  const {app}=await buildApp({store,now:()=>start,origin,demo:false,config:{...config,installationId:store.installationId}})
+  t.after(async()=>{await app.close();store.close()})
+  const cookie='__Host-cw_team='+store.startSession('a',start)
+  assert.equal((await app.inject({url:'/api/calendar-addresses',headers:{host,cookie}})).statusCode,403)
 })
 
 test('credentials for one installation cannot publish or renew on another with the same doctor IDs',async t=>{

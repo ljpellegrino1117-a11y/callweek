@@ -52,6 +52,8 @@ export type Publication = {
   lastSync: number | null
   message?: string
   calendars: { doctor: string; url: string }[]
+  sharedDoctors?: string[]
+  addressSavedDoctors?: string[]
 }
 export type Snapshot = Ledger & {
   team: Team; actor: string; demo: boolean; now: number

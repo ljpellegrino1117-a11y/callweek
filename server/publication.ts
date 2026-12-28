@@ -71,7 +71,8 @@ export function projection(team:Team, ledger:Ledger, installed:number, now:numbe
   return calendarEvents(team,schedule(team,ledger,start,end))
 }
 
-type PublisherOptions={store:Store;demo:boolean;now:()=>number;config?:BoundGoogleConfig;send?:typeof syncGoogle;api?:CalendarApi}
+export type GoogleSender = (...args: Parameters<typeof syncGoogle>) => Promise<Awaited<ReturnType<typeof syncGoogle>> | void>
+type PublisherOptions={store:Store;demo:boolean;now:()=>number;config?:BoundGoogleConfig;send?:GoogleSender;api?:CalendarApi}
 
 export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherOptions) {
   if (demo && config) throw new Error('Demo mode cannot publish to Google.')
@@ -79,6 +80,7 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
   const team=store.team
   const dedicated=config && 'clientEmail' in config
   let checked='', checkedAt=0, lastSync:number|null=null, retryAt=0, failures=0
+  let sharedDoctors: string[] | undefined
   let pending: Promise<void> | undefined
   let dirty=false, stopping=false
   const calendars=config ? team.doctors.map(d=>({
@@ -97,7 +99,9 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
       mode:demo?'demo':connected?'google':'off',
       status:failures?'error':!connected?'disabled':pending || !lastSync?'queued':'current',
       lastSync,message,
-      calendars:connected && lastSync!==null && !failures?calendars:[]
+      calendars:connected && lastSync!==null && !failures?calendars:[],
+      ...(sharedDoctors && !failures ? { sharedDoctors } : {}),
+      ...(!demo ? { addressSavedDoctors: store.registeredCalendarDoctors() } : {})
     }
   }
   async function refresh() {
@@ -108,13 +112,14 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
     }
     const publish=async()=>{
       const target:GoogleConfig='clientEmail' in config ? {...config,accounts:accounts(store,config)} : config
-      const ready=store.released() && Object.values(target.accounts).every(Boolean)
+      const ready=store.released()
       const ledger=ready ? store.current(now()).ledger : undefined
       const key=JSON.stringify([target.accounts,ledger?.requests.filter(r=>r.status==='approved').map(r=>r.id)])
       const interval=dedicated && ready ? 60_000 : 3600_000
       if(!failures && checked===key && now()-checkedAt<interval) return
       if (!ledger) {
-        await checkTargets(target,team,api ?? googleClient(target,true),true)
+        const result=await checkTargets(target,team,api ?? googleClient(target,true),true)
+        sharedDoctors=result.sharedDoctors
       } else {
         const events=projection(team,ledger,store.installed,now())
         const request=api ?? googleClient(target)
@@ -123,12 +128,13 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
             throw new Error('Calendar addresses changed during sync')
           }
         }
-        await send(target,team,events,async (...args)=>{
+        const result=await send(target,team,events,async (...args)=>{
           guard()
           const result=await request(...args)
           guard()
           return result
         },dedicated ? { db:store.db, now } : undefined)
+        if (result?.sharedDoctors) sharedDoctors=result.sharedDoctors
         lastSync=now()
       }
       checkedAt=now()

@@ -129,13 +129,13 @@ async function publishPhase(api: CalendarApi, plans: Plan[], events: CalendarEve
 
 export async function syncGoogle(
   config: GoogleConfig, team: Team, events: CalendarEvent[], api: CalendarApi = googleClient(config), inbox?: Inbox
-): Promise<void> {
+): Promise<{ sharedDoctors: string[] }> {
   if (!events.length || events.some((event, i) =>
     !Number.isSafeInteger(event.start) || !Number.isSafeInteger(event.end) || event.start >= event.end ||
     (i > 0 && events[i - 1].end !== event.start) || !team.doctors.some(d => d.id === event.doctor)
   )) throw new Error('Publishing requires complete, continuous coverage')
 
-  const targets = await checkTargets(config, team, api)
+  const { targets, sharedDoctors } = await checkTargets(config, team, api)
   const plans: Plan[] = []
   for (const target of targets) plans.push(await reconcile(api, target, events))
 
@@ -156,4 +156,5 @@ export async function syncGoogle(
     plan.observed = check.observed
   }
   if (inbox) for (const plan of plans) rememberGoogleSlots(inbox.db, plan.target, plan.observed)
+  return { sharedDoctors }
 }

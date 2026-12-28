@@ -7,11 +7,11 @@ import type { Entry, Snapshot } from '../shared/types.ts'
 import { balances, RuleError, schedule } from './domain.ts'
 import { googleReview } from './google-review.ts'
 import { actionSchema, activationSchema, calendarAddressSchema, loginSchema, monthQuery, monthRange, passwordSchema, requestKey } from './input.ts'
-import { ics, type syncGoogle } from './google.ts'
-import { projection, publisher, type BoundGoogleConfig } from './publication.ts'
+import { ics } from './google.ts'
+import { projection, publisher, type BoundGoogleConfig, type GoogleSender } from './publication.ts'
 import { accountPage, reviewPage } from './pages.ts'
 import { makeVerifier, matches } from './password.ts'
-import type { Store } from './store.ts'
+import { sessionTtlMs, type Store } from './store.ts'
 
 declare module 'fastify' {
   interface FastifyRequest { member: string }
@@ -24,7 +24,7 @@ type Options = {
   now?: () => number
   firstMonday?: string
   config?: BoundGoogleConfig
-  send?: typeof syncGoogle
+  send?: GoogleSender
   dist?: string
 }
 
@@ -76,9 +76,10 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
     await app.register(serveStatic,{root:dist,cacheControl:false})
     app.get('/help',(_,res)=>res.sendFile('help.html'))
   }
+  const sessionMaxAge = sessionTtlMs / 1000
   app.get('/api/session', async ():Promise<Entry> => ({demo,doctors:demo?team.doctors:[]}))
   function signedIn(res: FastifyReply, token: string) {
-    res.setCookie(session,token,{...flags,maxAge:12*3600})
+    res.setCookie(session,token,{...flags,maxAge:sessionMaxAge})
     return {ok:true}
   }
   if (!demo) app.post('/api/activate',limited,async (req,res) => {
@@ -108,11 +109,21 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
   await app.register(async area => {
     area.decorateRequest('member','')
     area.addHook('preHandler', async (req,res) => {
-      const actor = store.actor(req.cookies[session],now())
-      if (!actor || (req.method==='POST' && req.headers['x-callweek-actor']!==actor)) {
+      const token = req.cookies[session]
+      let expected: string | undefined
+      if (req.method === 'POST') {
+        const actorHeader = req.headers['x-callweek-actor']
+        if (typeof actorHeader !== 'string') return res.code(401).send({error:'Sign in again to continue.'})
+        expected = actorHeader
+      }
+      const current = store.session(token, now(), expected, req.routeOptions.url !== '/api/password')
+      if (!current) {
         return res.code(401).send({error:'Sign in again to continue.'})
       }
-      req.member=actor
+      if (current.renewed && token) {
+        res.setCookie(session, token, {...flags, maxAge: sessionMaxAge})
+      }
+      req.member = current.doctor
     })
 
     area.get('/api/state',async (req):Promise<Snapshot> => {
@@ -169,6 +180,18 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
       return {email:store.calendarAddress(req.member) ?? ownerEmail(req.member)}
     })
+    area.get('/api/calendar-addresses',async (req,res)=>{
+      const actor=req.headers['x-callweek-actor']
+      if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
+      if (!config || !('ownerDoctor' in config) || req.member!==config.ownerDoctor) {
+        return res.code(403).send({error:'Only the calendar organizer can view team addresses.'})
+      }
+      return {
+        addresses:Object.fromEntries(team.doctors.map(d=>[
+          d.id, store.calendarAddress(d.id) ?? ownerEmail(d.id)
+        ]))
+      }
+    })
     area.post('/api/calendar-address',async req=>{
       const {email}=calendarAddressSchema.parse(req.body)
       checkAddress(req.member,email)
@@ -183,7 +206,7 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       const previous=store.verifier(req.member)
       if (!await matches(current,previous)) return res.code(400).send({error:'Check your current password.'})
       const hash=await makeVerifier(next)
-      if (store.actor(req.cookies[session],now())!==req.member) return res.code(401).send({error:'Sign in again.'})
+      if (store.session(req.cookies[session],now(),req.member,false)?.doctor!==req.member) return res.code(401).send({error:'Sign in again.'})
       store.setPassword(req.member,hash,previous)
       res.clearCookie(session,flags)
       return {ok:true}

@@ -93,14 +93,16 @@ test('dismissal is recorded and cannot create a trade or erase a prior choice',a
   assert.deepEqual(state.credits,[])
 })
 
-test('prior agreements stay closed and Google edits are unavailable before consent',async t=>{
+test('draft rosters block Google edits before consent, and imported agreements stay closed while unlocking sync',async t=>{
   const {store,b}=await fixture(t,review)
   const id=store.db.prepare('SELECT id FROM google_changes').get()!.id
-  store.importAgreements({installationId:store.installationId,setup:store.setup,organizer:'a',notes:{first:'Prior agreement'}},start-day)
   assert.deepEqual((await b.state()).googleChanges,[])
   assert.deepEqual((await b.report()).googleChanges,[])
   assert.equal(await b.act({type:'dismissGoogle',id}),409)
-  assert.equal(await b.act({type:'requestGoogle',id,version:1}),409)
+  assert.equal(await b.act({type:'requestGoogle',id,version:0}),409)
+  store.importAgreements({installationId:store.installationId,setup:store.setup,organizer:'a',notes:{first:'Prior agreement'}},start-day)
+  assert.equal((await b.state()).googleChanges?.length,1)
+  assert.equal((await b.report()).googleChanges.length,1)
   const trade=store.current(start-day).ledger.requests[0]
   const cancel={type:'propose' as const,proposal:{kind:'cancel' as const,legs:[],note:'',targetId:trade.id}}
   store.command('a','remove',cancel,start-day)

@@ -134,7 +134,7 @@ function pendingRoster(t: TestContext) {
   return store
 }
 
-test('service account checks only metadata until everyone signs and each account has the right role', async t => {
+test('service account gates drafts on signoff, then publishes immediately and tracks sharedDoctors incrementally', async t => {
   const { state, api } = fake(true)
   const readers = state.acl.splice(1, 2, writer)
   const store = pendingRoster(t)
@@ -144,6 +144,8 @@ test('service account checks only metadata until everyone signs and each account
   await pub.refresh()
   assert.equal(state.calendars, 3)
   assert.equal(pub.status().lastSync, null)
+  assert.deepEqual(pub.status().sharedDoctors, ['a'])
+  assert.deepEqual(pub.status().addressSavedDoctors, [])
   assert.match(pub.status().message!, /connected/)
   assert.doesNotMatch(JSON.stringify(pub.status()), /@|fixture|%40/)
   await pub.refresh()
@@ -153,22 +155,25 @@ test('service account checks only metadata until everyone signs and each account
   store.setPassword('b', 'fixture')
   store.setCalendarAddress('b', config.accounts.b)
   await pub.refresh()
+  assert.equal(state.reads, 0)
+  assert.deepEqual(state.writes, [])
+  assert.deepEqual(pub.status().sharedDoctors, ['a'])
+  assert.deepEqual(pub.status().addressSavedDoctors, ['b'])
   store.sign('c', 1, now)
   await pub.refresh()
-  assert.equal(state.reads, 0)
+  assert.equal(pub.status().mode, 'google')
+  assert.equal(pub.status().status, 'current')
+  assert.equal(pub.status().calendars.length, 3)
+  assert.deepEqual(pub.status().sharedDoctors, ['a'])
+  assert.deepEqual(pub.status().addressSavedDoctors, ['b'])
+  assert.ok(state.writes.length)
   store.setPassword('c', 'fixture')
   store.setCalendarAddress('c', config.accounts.c)
   await pub.refresh()
-  assert.equal(pub.status().status, 'error')
-  assert.deepEqual(pub.status().calendars, [])
-  assert.equal(state.reads, 0)
-  assert.deepEqual(state.writes, [])
-  state.acl.push(...readers)
-  now += 15_000
-  await pub.refresh()
   assert.equal(pub.status().status, 'current')
-  assert.equal(pub.status().calendars.length, 3)
-  assert.ok(state.writes.length)
+  assert.deepEqual(pub.status().sharedDoctors, ['a'])
+  assert.deepEqual(pub.status().addressSavedDoctors, ['b', 'c'])
+  state.acl.push(...readers)
   const reads = state.reads
   const original = state.a[0].start.date!
   state.a[0].start = { date: state.a[0].end.date! }
@@ -179,6 +184,7 @@ test('service account checks only metadata until everyone signs and each account
   now++
   await pub.refresh()
   assert.equal(pub.status().status, 'current')
+  assert.deepEqual(pub.status().sharedDoctors, ['a', 'b', 'c'])
   assert.equal(listGoogleChanges(store.db).length, 1)
   assert.equal(state.a[0].start.date, original)
   const writes = state.writes.length
@@ -186,7 +192,87 @@ test('service account checks only metadata until everyone signs and each account
   await pub.refresh()
   assert.equal(pub.status().status, 'error')
   assert.deepEqual(pub.status().calendars, [])
+  assert.equal(pub.status().sharedDoctors, undefined)
   assert.equal(state.writes.length, writes)
+})
+
+test('imported roster publishes on first tick with only owner email and joins colleagues once all calendar ACLs match', async t => {
+  const store = pendingRoster(t)
+  store.importAgreements({
+    installationId: store.installationId, setup: store.setup, organizer: 'a', notes: { prior: 'Agreed earlier.' }
+  }, start)
+  const extraAcl = new Map<string, { role: string; scope: { type: string; value: string } }[]>([
+    [config.calendars.a, []], [config.calendars.b, []], [config.calendars.c, []]
+  ])
+  const { state, api: baseApi } = fake(true)
+  state.acl.splice(1, 2, writer)
+  const api: CalendarApi = async (method, path, body, etag) => {
+    const result = await baseApi(method, path, body, etag)
+    if (method === 'GET' && path.includes('/acl') && !path.includes('pageToken=')) {
+      const cal = decodeURIComponent(path.split('/')[1])
+      const extras = extraAcl.get(cal) ?? []
+      const page = result as { items: unknown[]; nextPageToken?: string }
+      return { ...page, items: [...page.items, ...extras] }
+    }
+    return result
+  }
+  let now = start
+  const pub = publisher({store, now: () => now, demo: false, api, config: {...service, installationId: store.installationId}})
+  await pub.refresh()
+  assert.equal(pub.status().mode, 'google')
+  assert.equal(pub.status().status, 'current')
+  assert.equal(pub.status().calendars.length, 3)
+  assert.deepEqual(pub.status().sharedDoctors, ['a'])
+  assert.deepEqual(pub.status().addressSavedDoctors, [])
+  assert.ok(state.writes.length > 0)
+  assert.equal(state.b.some(e => e.extendedProperties.private.startMs === String(start)), true)
+
+  // Colleague saves email before Google calendars are shared: sync stays healthy.
+  store.setPassword('b', 'fixture')
+  store.setCalendarAddress('b', config.accounts.b)
+  await pub.refresh()
+  assert.equal(pub.status().status, 'current')
+  assert.deepEqual(pub.status().sharedDoctors, ['a'])
+  assert.deepEqual(pub.status().addressSavedDoctors, ['b'])
+
+  // Partial sharing across only 2 of 3 calendars does NOT add colleague to sharedDoctors yet.
+  extraAcl.get(config.calendars.a)!.push({ role: 'reader', scope: { type: 'user', value: config.accounts.b } })
+  extraAcl.get(config.calendars.b)!.push({ role: 'writer', scope: { type: 'user', value: config.accounts.b } })
+  now += 60_000
+  await pub.refresh()
+  assert.equal(pub.status().status, 'current')
+  assert.deepEqual(pub.status().sharedDoctors, ['a'])
+
+  // Wrong role on colleague's own calendar fails closed with zero writes.
+  extraAcl.get(config.calendars.b)![0] = { role: 'reader', scope: { type: 'user', value: config.accounts.b } }
+  const writesBeforeError = state.writes.length
+  now += 60_000
+  await pub.refresh()
+  assert.equal(pub.status().status, 'error')
+  assert.deepEqual(pub.status().calendars, [])
+  assert.equal(state.writes.length, writesBeforeError)
+
+  // Fixing role and sharing the 3rd calendar automatically adds colleague to sharedDoctors.
+  extraAcl.get(config.calendars.b)![0] = { role: 'writer', scope: { type: 'user', value: config.accounts.b } }
+  extraAcl.get(config.calendars.c)!.push({ role: 'reader', scope: { type: 'user', value: config.accounts.b } })
+  now += 60_000
+  await pub.refresh()
+  assert.equal(pub.status().status, 'current')
+  assert.deepEqual(pub.status().sharedDoctors, ['a', 'b'])
+
+  // Unauthorized Google account or public ACL still fails closed with zero writes.
+  const writesBeforeIntruder = state.writes.length
+  extraAcl.get(config.calendars.a)!.push({ role: 'reader', scope: { type: 'user', value: 'intruder@example.org' } })
+  now += 60_000
+  await pub.refresh()
+  assert.equal(pub.status().status, 'error')
+  assert.equal(state.writes.length, writesBeforeIntruder)
+  extraAcl.get(config.calendars.a)!.pop()
+  extraAcl.get(config.calendars.a)!.push({ role: 'reader', scope: { type: 'default', value: '' } })
+  now += 60_000
+  await pub.refresh()
+  assert.equal(pub.status().status, 'error')
+  assert.equal(state.writes.length, writesBeforeIntruder)
 })
 
 test('service account rejects swapped targets, owner conflicts, missing writer and unauthorized sharing before event access', async () => {
@@ -384,7 +470,7 @@ test('completely separate history is preserved and a cut through existing covera
 })
 
 test('invalid mapping, primary calendar, broken coverage, guests or unsafe ACL prevent any writes', async () => {
-  const { state, sync } = fake()
+  const { state, api, sync } = fake()
   for (const id of ['primary', 'other@example.org', config.calendars.b]) {
     await assert.rejects(sync(events(), { ...config, calendars: { ...config.calendars, a: id } }))
   }
@@ -408,6 +494,9 @@ test('invalid mapping, primary calendar, broken coverage, guests or unsafe ACL p
   await assert.rejects(sync())
   assert.deepEqual(state.writes, [])
   state.acl = valid
+  const oauthChecked = await checkTargets(config, team, api)
+  assert.deepEqual(oauthChecked.sharedDoctors, ['a', 'b', 'c'])
+  await assert.rejects(checkTargets({ ...config, accounts: { ...config.accounts, b: '' } }, team, api, true))
   await sync()
   state.b[0].attendees = [{ email: 'outside@example.org' }]
   await assert.rejects(sync(events(start + week - 60_000)))
@@ -418,7 +507,8 @@ test('only the target itself may have an extra owner rule, and each doctor edits
   const { state, api } = fake(true)
   state.acl.push(writer)
   const credentials = { ...service, accounts: config.accounts }
-  await checkTargets(credentials, team, api)
+  const checked = await checkTargets(credentials, team, api)
+  assert.deepEqual(checked.sharedDoctors, ['a', 'b', 'c'])
   for (const transform of [
     (rules: typeof state.acl) => [...rules, rules[0]],
     (rules: typeof state.acl) => [...rules, { role: 'owner', scope: { type: 'user', value: config.calendars.c } }],

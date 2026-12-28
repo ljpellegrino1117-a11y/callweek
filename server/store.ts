@@ -77,6 +77,8 @@ export function openDatabase(input: string) {
 }
 
 const digest = (token: string) => createHash('sha256').update(token).digest('hex')
+export const sessionTtlMs = 30 * 86_400_000
+const sessionRenewThresholdMs = 15 * 86_400_000
 
 export class Store {
   readonly db: DatabaseSync
@@ -257,8 +259,13 @@ export class Store {
     return this.db.prepare('SELECT version, at FROM releases').get() as {version:number;at:number}|undefined
   }
 
+  hasImported() {
+    const row = this.db.prepare('SELECT requests FROM roster WHERE id=1').get()
+    return !!row && readRow<Ledger['requests']>(row.requests).some(r => r.imported)
+  }
+
   released() {
-    return !this.setup.review.length || !!this.release()
+    return !this.setup.review.length || !!this.release() || this.hasImported()
   }
 
   reviewPhase(ledger: Ledger) {
@@ -338,6 +345,11 @@ export class Store {
     return typeof email==='string' ? email : null
   }
 
+  registeredCalendarDoctors(): string[] {
+    const saved=new Set(this.db.prepare('SELECT doctor FROM calendar_addresses ORDER BY doctor').all().map(r=>String(r.doctor)))
+    return this.setup.team.doctors.map(d=>d.id).filter(id=>saved.has(id))
+  }
+
   setCalendarAddress(doctor: string, email: string) {
     this.db.prepare('INSERT INTO calendar_addresses VALUES (?,?) ON CONFLICT(doctor) DO UPDATE SET email=excluded.email').run(doctor,email)
   }
@@ -359,14 +371,27 @@ export class Store {
   private insertSession(doctor: string, now: number, old?: string) {
     const token = randomBytes(32).toString('base64url')
     this.db.prepare('DELETE FROM sessions WHERE expires<=? OR digest=?').run(now, digest(old ?? ''))
-    this.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), doctor, now + 12*3600_000)
+    this.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), doctor, now + sessionTtlMs)
     return token
   }
 
-  actor(token: string | undefined, now: number) {
+  session(token: string | undefined, now: number, expectedDoctor?: string, renew = true) {
     if (!token) return null
-    const doctor = this.db.prepare('SELECT doctor FROM sessions WHERE digest=? AND expires>?').get(digest(token),now)?.doctor
-    return typeof doctor === 'string' ? doctor : null
+    const id = digest(token)
+    const row = this.db.prepare('SELECT doctor, expires FROM sessions WHERE digest=? AND expires>?').get(id, now)
+    if (typeof row?.doctor !== 'string' || typeof row.expires !== 'number') return null
+    if (expectedDoctor !== undefined && row.doctor !== expectedDoctor) return null
+    let renewed = false
+    if (renew && row.expires - now < sessionRenewThresholdMs) {
+      const updated = this.db.prepare('UPDATE sessions SET expires=? WHERE digest=? AND expires>?').run(now + sessionTtlMs, id, now)
+      if (!updated.changes) return null
+      renewed = true
+    }
+    return { doctor: row.doctor, renewed }
+  }
+
+  actor(token: string | undefined, now: number) {
+    return this.session(token, now)?.doctor ?? null
   }
 
   endSession(token: string) {

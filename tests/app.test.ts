@@ -68,7 +68,7 @@ test('private reads require an individual session and do not list team members a
   assert.equal(outside.body,(await login('a','wrong')).body)
   const entry=await login('A')
   assert.equal(entry.statusCode,200)
-  assert.match(String(entry.headers['set-cookie']),/HttpOnly; Secure; SameSite=Strict/)
+  assert.match(String(entry.headers['set-cookie']),/Max-Age=2592000;.*HttpOnly; Secure; SameSite=Strict/)
   const cookie=entry.cookies[0].name+'='+entry.cookies[0].value
   assert.equal((await get('/api/state',cookie)).json().actor,'a')
   const headers={cookie,origin,host,'x-callweek-actor':'b','idempotency-key':randomUUID()}
@@ -76,13 +76,33 @@ test('private reads require an individual session and do not list team members a
   assert.equal((await app.inject({method:'POST',url:'/api/logout',headers:{...headers,origin:'https://other.example'},payload:{}})).statusCode,403)
   const first=member('a')
   const next=randomUUID()
-  assert.equal((await first.post('/api/password',{current:passphrase,next})).statusCode,200)
+  const changed=await first.post('/api/password',{current:passphrase,next})
+  assert.equal(changed.statusCode,200)
   assert.equal((await get('/api/state',cookie)).statusCode,401)
   assert.equal((await login('a')).statusCode,401)
   assert.equal((await login('a',next)).statusCode,200)
-  const last=member('a')
+  const day=24*hour
+  const rolling=member('a')
+  const idle=member('a')
   advance(start+12*hour)
-  assert.equal((await last.get('/api/export')).statusCode,401)
+  const early=await rolling.get('/api/export')
+  assert.equal(early.statusCode,200)
+  assert.equal(early.headers['set-cookie'],undefined)
+  advance(start+16*day)
+  const renewed=await rolling.get('/api/export')
+  assert.equal(renewed.statusCode,200)
+  assert.match(String(renewed.headers['set-cookie']),/Max-Age=2592000;.*HttpOnly; Secure; SameSite=Strict/)
+  advance(start+30*day)
+  assert.equal((await idle.get('/api/export')).statusCode,401)
+  assert.equal((await rolling.get('/api/export')).statusCode,200)
+  assert.equal((await rolling.post('/api/logout',{})).statusCode,200)
+  assert.equal((await rolling.get('/api/export')).statusCode,401)
+  const expiring=member('a')
+  advance(start+46*day)
+  const reset=await expiring.post('/api/password',{current:next,next:passphrase})
+  assert.equal(reset.statusCode,200)
+  assert.equal(Array.isArray(reset.headers['set-cookie']),false)
+  assert.equal((await expiring.get('/api/export')).statusCode,401)
 })
 
 test('urgent coverage waits for both approvals, propagates once and credits at the exact end without a login',async t=>{
@@ -166,7 +186,7 @@ test('all team members sign the same starting version, with no projection before
   assert.match((await c.get('/review')).body,/Second covers First/)
 })
 
-test('an organizer can load prior agreements without voting or authorizing Google sync',async t=>{
+test('an organizer can load prior agreements and publish immediately without waiting for signoffs',async t=>{
   const {store,member,writes,tick}=await fixture(t,review)
   const a=member('a'), b=member('b'), c=member('c')
   const now=start-hour/4
@@ -177,7 +197,7 @@ test('an organizer can load prior agreements without voting or authorizing Googl
   await tick()
   const state=await b.state()
   assert.equal(state.reviewAvailable,false)
-  assert.equal(state.syncConfirmation,'needed')
+  assert.equal(state.syncConfirmation,undefined)
   assert.equal(state.startingDrafts,undefined)
   assert.equal(state.spans.find(s=>s.start===start)?.doctor,'b')
   const [r]=state.requests
@@ -190,23 +210,14 @@ test('an organizer can load prior agreements without voting or authorizing Googl
   assert.equal((await b.get('/api/review/first')).statusCode,404)
   assert.equal((await b.act({type:'approve',id:r.id})).statusCode,409)
   assert.equal((await b.act({type:'propose',proposal:{...draft,draftId:'first'}})).statusCode,409)
+  assert.equal((await a.post('/api/review/sign',{version})).statusCode,409)
   const page=(await a.get('/review')).body
-  assert.match(page,/Confirm for Google Calendar/)
-  assert.doesNotMatch(page,/draft|Verify the start|Confirm starting roster|Review and propose/i)
+  assert.match(page,/sync is live/i)
+  assert.doesNotMatch(page,/Confirm for Google Calendar|draft|Verify the start|Confirm starting roster|Review and propose/i)
   const record=(await a.get('/api/export')).json()
   assert.equal(record.draft,false)
   assert.deepEqual(record.signoffs,[])
   assert.doesNotMatch(JSON.stringify(record),/Verify the start|Check these hours|@example\.org|@group\./)
-  for (const doctor of [a,b]) {
-    assert.equal((await doctor.post('/api/review/sign',{version})).statusCode,200)
-    assert.equal((await doctor.state()).syncConfirmation,'waiting')
-    assert.equal((await doctor.get('/api/calendar/b.ics')).statusCode,409)
-    await tick()
-    assert.equal(writes.length,0)
-  }
-  assert.equal((await c.post('/api/review/sign',{version})).statusCode,200)
-  await tick()
-  assert.equal((await a.state()).syncConfirmation,undefined)
   assert.equal(writes.length,1)
   assert.equal(writes[0].find(e=>e.start===start)?.doctor,'b')
   assert.equal((await b.get('/api/calendar/b.ics')).statusCode,200)
