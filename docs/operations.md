@@ -36,7 +36,7 @@ Add an array like this next to `team` in the private JSON. This example is compa
 
 When every item in the starting list was already agreed, the operator can call `Store.importAgreements` once on an untouched installation. Back up the database first. Supply the installation ID, the exact original setup, the organizer’s ID and a source note for each agreement. Check every period and return before importing. Keep uncertain items in the normal review process.
 
-The import records the actual import time and the organizer with no in-app votes. Completed periods earn credit. Each doctor still chooses **Turn on calendar sync** and **Confirm for Google Calendar** before the team can publish. Corrections go through the same approval process as other changes.
+The import records the actual import time and the organizer with no in-app votes, marks the starting roster as released, and posts credit for completed periods immediately. With a dedicated service account configured, organizer publishing to Google Calendar begins immediately without waiting for every teammate to join. Colleagues save their Google email when they activate their account, and the organizer verifies and shares calendar access incrementally (see [Google setup](google.md)). Corrections go through the same approval process as other changes.
 
 ## Private hosting and devices
 
@@ -55,11 +55,13 @@ npm start
 
 Use your actual hostname. Keep the demo local. Give each person only their own login. Test on a phone and computer. A signed-out visit should show no names or shifts. Verify the practice time zone on both devices. Check a pending request, both decisions, a return, a correction and the resulting hours. Never use real credentials or calendars for automated tests.
 
+Phones can install Callweek to the Home Screen as a standalone web app (iPhone Safari **Share → Add to Home Screen**; Android Chrome **Install app**). The service worker caches only static shell assets (icons, manifest, bundled JS/CSS, and the empty root shell) and never caches `/api/*`, `/account`, `/review`, `/help`, or non-GET requests so private roster data is never stored in Cache Storage.
+
 For publishing, follow the [Google setup](google.md). Keep the process running while sharing is active. It refreshes credits and retries delayed updates while running, then catches up on restart. Subscribers may see older data. Check the app and communicate directly during a handoff.
 
 ## Accounts
 
-Use the doctor ID as the username. Passwords are stored as salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) verifiers. A session lasts up to 12 hours. Password changes end all of that doctor’s sessions.
+Use the doctor ID as the username. Passwords are stored as salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) verifiers. A session lasts 30 days and renews automatically for another 30 days whenever used within 15 days of expiry (a rolling 30-day session). Explicit sign-out ends the current session, and password changes end all of that doctor’s sessions immediately.
 
 To reset a password, run the issue command again with the doctor’s ID and a fresh destination. Use `npm run admin -- issue-password a "$HOME/.callweek/reset-a.txt"` for the first sample doctor. Protect the output file and remove it after the doctor has set a personal password. Choose a trusted operator who can reset passwords and access the database.
 
