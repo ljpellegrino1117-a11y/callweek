@@ -4,6 +4,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import type { Leg, Request, Team } from '../shared/types.ts'
 import { calendarWeeks, callDay, continuous, planned, stagedLegs, waitingFor } from '../client/model.ts'
 import { at, duration, fromLocal, local, weekStart } from '../client/time.ts'
+import { findCreatedRequest, formatDoctorList, requestSharePayload, swipeMonthDelta, unreadCount } from '../client/useCalendar.ts'
 
 const team: Team = {
   name: 'Lakeside', zone: 'America/New_York', handoff: '07:00', anchor: '2031-01-06',
@@ -138,4 +139,57 @@ test('daily accessible labels describe only that duty day’s partial handoffs',
   assert.equal(week.dayLabels[5],'Proposed Jordan')
   assert.equal(week.dayLabels[6],'Proposed Jordan')
   assert.equal(weeks.find(w=>w.days[0].day===13)?.dayLabels[0],'Jordan')
+})
+
+test('horizontal month swipe respects threshold and ignores vertical scrolls', () => {
+  assert.equal(swipeMonthDelta(-60, 10), 1)
+  assert.equal(swipeMonthDelta(60, -10), -1)
+  assert.equal(swipeMonthDelta(-47, 0), 0)
+  assert.equal(swipeMonthDelta(47, 0), 0)
+  assert.equal(swipeMonthDelta(-60, 50), 0)
+  assert.equal(swipeMonthDelta(60, -60), 0)
+  assert.equal(swipeMonthDelta(0, 120), 0)
+})
+
+test('newly created request lookup diffs against prior IDs and prioritizes the actor', () => {
+  const older: Request = { ...request, id: 'r-old', createdAt: 100 }
+  const peer: Request = { ...request, id: 'r-peer', author: 'b', createdAt: 300 }
+  const mine: Request = { ...request, id: 'r-mine', author: 'a', createdAt: 200 }
+  assert.equal(findCreatedRequest(new Set(['r-old']), [older], 'a'), undefined)
+  assert.equal(findCreatedRequest(new Set(['r-old']), [older, peer, mine], 'a')?.id, 'r-mine')
+  assert.equal(findCreatedRequest(new Set(['r-old']), [older, peer], 'a')?.id, 'r-peer')
+})
+
+test('share payload formats doctors, deep link, urgent prefix and cancellations cleanly', () => {
+  const threeTeam: Team = {
+    ...team,
+    doctors: [
+      ...team.doctors,
+      { id: 'c', name: 'Casey', color: 'orange' },
+      { id: 'd', name: 'Devon', color: 'rose' },
+    ],
+  }
+  const share = requestSharePayload(request, threeTeam, 'a', 'https://callweek.example')
+  assert.equal(share.label, 'Share with Jordan')
+  assert.equal(share.url, 'https://callweek.example/?request=r1')
+  assert.match(share.title, /^Coverage request — Lakeside$/)
+  assert.match(share.text, /Alex -> Jordan/)
+
+  const urgentMulti: Request = {
+    ...request, id: 'r 2', urgent: true, affected: ['a', 'b', 'c', 'd'],
+  }
+  const multiShare = requestSharePayload(urgentMulti, threeTeam, 'a', 'https://callweek.example')
+  assert.equal(multiShare.label, 'Share with Jordan, Casey & Devon')
+  assert.equal(multiShare.url, 'https://callweek.example/?request=r%202')
+  assert.match(multiShare.title, /^Urgent · /)
+
+  const cancelReq: Request = { ...request, kind: 'cancel', legs: [] }
+  assert.match(requestSharePayload(cancelReq, threeTeam, 'a', 'https://callweek.example').text, /cancel agreed call shifts/)
+  assert.equal(formatDoctorList(['Jordan', 'Casey']), 'Jordan & Casey')
+})
+
+test('unread badge counts pending trades waiting on the actor plus unreviewed Google changes', () => {
+  const approved: Request = { ...request, id: 'r2', status: 'approved' }
+  assert.equal(unreadCount([request, approved], 'b', [{ review: { options: [] } }, {}]), 2)
+  assert.equal(unreadCount([request, approved], 'a', [{ review: undefined }]), 0)
 })
