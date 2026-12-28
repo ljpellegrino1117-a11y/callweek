@@ -100,9 +100,11 @@ function useInstallPrompt() {
 function registerServiceWorker() {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
   if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return
-  window.addEventListener('load', () => {
+  const register = () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {})
-  }, { once: true })
+  }
+  if (document.readyState === 'complete') register()
+  else window.addEventListener('load', register, { once: true })
 }
 
 function App() {

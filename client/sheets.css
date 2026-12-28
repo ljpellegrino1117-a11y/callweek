@@ -87,14 +87,24 @@ dialog::backdrop {
   letter-spacing: -0.02em;
 }
 .sheet-head .close {
-  background: var(--tint);
+  position: relative;
+  background: none;
   color: var(--muted);
-  min-height: 32px;
-  min-width: 32px;
-  width: 32px;
-  height: 32px;
+  min-height: 44px;
+  min-width: 44px;
+  width: 44px;
+  height: 44px;
   justify-self: center;
 }
+.sheet-head .close::before {
+  content: '';
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.sheet-head .close svg { position: relative; z-index: 1; }
 
 .sheet-body {
   padding: 18px 20px 26px;
@@ -163,7 +173,7 @@ dialog::backdrop {
   background: var(--paper);
 }
 .row > svg { color: var(--muted); }
-.row .inline svg { color: var(--accent); width: 19px; height: 19px; }
+.row .inline svg { color: var(--link); width: 19px; height: 19px; }
 .row-copy { display: grid; gap: 2px; }
 .row-copy small { font-size: 0.8rem; }
 .row + .row, .interval + .interval, .team-sync-row + .team-sync-row, .help-item + .help-item {
@@ -211,7 +221,7 @@ dialog::backdrop {
 }
 
 /* One-tap Share Box */
-.share-box { display: grid; gap: 8px; }
+.share-box { position: relative; display: grid; gap: 8px; }
 .share-box.prominent {
   padding: 14px;
   border-radius: var(--radius);
@@ -219,6 +229,7 @@ dialog::backdrop {
   border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
 }
 .share-box.prominent p { color: var(--text); font-size: 0.92rem; }
+.share-box.prominent p.share-status,
 .share-status {
   font-size: 0.85rem;
   font-weight: 560;
@@ -249,7 +260,7 @@ dialog::backdrop {
   height: 34px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 12%, var(--paper));
-  color: var(--accent);
+  color: var(--link);
   flex: none;
 }
 .install-steps strong { display: block; font-size: 0.95rem; }
@@ -443,6 +454,8 @@ textarea { resize: vertical; display: block; }
 @media (hover: hover) {
   .row:hover { background: var(--rail); }
   .presets button:hover, .copy-pill:hover { filter: brightness(0.95); }
+  .sheet-head .close:enabled:hover { background: none; }
+  .sheet-head .close:enabled:hover::before { filter: brightness(0.94); }
 }
 
 /* Mobile bottom sheet styling (< 768px) */
@@ -481,6 +494,11 @@ textarea { resize: vertical; display: block; }
     padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
   }
   .fields { gap: 8px; }
+  .tabs button { min-height: 44px; }
+  .interval .link { min-height: 44px; }
+  .copy-pill { min-height: 44px; padding-inline: 14px; }
+  .shift-form .icon { min-height: 44px; min-width: 44px; }
+  .help-item .link { min-height: 44px; }
   .presets { gap: 5px; }
   .presets button { font-size: 0.79rem; min-height: 44px; }
   .date-field { grid-template-columns: 54px minmax(0, 1fr); }

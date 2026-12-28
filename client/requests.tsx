@@ -55,7 +55,7 @@ function ShareAction({ item: r, prominent = false }: { item: Request; prominent?
     <button type="button" className={(prominent ? 'primary' : 'secondary') + ' wide'} onClick={share}>
       {feedback === 'copied' ? <><Check size={17} />Copied link to share</> : <><Share2 size={17} />{payload.label}</>}
     </button>
-    {feedback === 'copied' && <p role="status" className="share-status">Copied link to share</p>}
+    <p role="status" className="sr">{feedback === 'copied' ? 'Copied link to share' : ''}</p>
     {feedback === 'error' && <p role="alert" className="hint">Copy this link to share: {payload.url}</p>}
   </div>
 }

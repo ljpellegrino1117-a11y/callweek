@@ -462,7 +462,7 @@
   font-weight: 560;
   border-radius: 10px;
 }
-.tab-bar button[aria-current=page] { color: var(--accent); font-weight: 640; }
+.tab-bar button[aria-current=page] { color: var(--link); font-weight: 640; }
 .tab-icon-wrap { position: relative; display: inline-flex; }
 .tab-icon-wrap .badge {
   position: absolute;
@@ -511,8 +511,9 @@
   .strip-label { font-size: 0.74rem; padding-inline: 5px; gap: 3px; }
   .strip-dot { width: 5px; height: 5px; }
   .legend { padding-inline: 14px; gap: 6px 8px; margin-top: 12px; font-size: 0.8rem; }
-  .legend button { min-height: 36px; padding: 0 9px; }
+  .legend button { min-height: 44px; padding: 0 11px; }
   .calendar-foot { padding-inline: 14px; font-size: 0.8rem; flex-wrap: wrap; }
+  .calendar-foot .link { min-height: 44px; }
 }
 
 @media (max-width: 390px) {

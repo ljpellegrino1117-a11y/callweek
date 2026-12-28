@@ -421,6 +421,8 @@ function TeamGoogleSync({ addresses }: { addresses: Record<string, string | null
 export function Calendars() {
   const { data: { team, actor, demo, publication: pub, reviewAvailable }, open } = useDesk()
   const [teamAddresses, setTeamAddresses] = useState<Record<string, string | null> | null>(null)
+  const [teamAddressesError, setTeamAddressesError] = useState('')
+  const [teamAddressesAttempt, setTeamAddressesAttempt] = useState(0)
   const shared = !pub.sharedDoctors || pub.sharedDoctors.includes(actor)
   const address = !demo && (pub.mode === 'off' || !shared) && <CalendarAddress key={actor} actor={actor} />
 
@@ -428,17 +430,31 @@ export function Calendars() {
     if (demo) return
     let ignore = false
     calendarAddresses(actor).then(result => {
-      if (!ignore) setTeamAddresses(result)
-    }).catch(() => {})
+      if (!ignore) {
+        setTeamAddressesError('')
+        setTeamAddresses(result)
+      }
+    }).catch(e => {
+      if (!ignore) setTeamAddressesError(message(e))
+    })
     return () => { ignore = true }
-  }, [actor, demo])
+  }, [actor, demo, teamAddressesAttempt])
+
+  const teamSync = teamAddresses
+    ? <TeamGoogleSync addresses={teamAddresses} />
+    : teamAddressesError
+      ? <Notice>{teamAddressesError} <button type="button" className="link" onClick={() => {
+          setTeamAddressesError('')
+          setTeamAddressesAttempt(i => i + 1)
+        }}>Retry</button></Notice>
+      : null
 
   if (reviewAvailable) return <>
     <h3>Starting roster under review</h3>
     {pub.message && <p className={pub.status === 'error' ? 'danger' : ''}>{pub.message}</p>}
     <p>Calendar downloads are available once the team confirms the starting roster.</p>
     {address}
-    {teamAddresses && <TeamGoogleSync addresses={teamAddresses} />}
+    {teamSync}
     <button type="button" className="link wide" onClick={() => open({ page: 'help' })}>How to connect Google Calendar</button>
     <a className="secondary wide" href="/review">Review starting roster<ChevronRight size={17} /></a>
   </>
@@ -464,7 +480,7 @@ export function Calendars() {
           </a>)}
       </div>
     </>}
-    {teamAddresses && <TeamGoogleSync addresses={teamAddresses} />}
+    {teamSync}
     {!demo && <button type="button" className="link wide" onClick={() => open({ page: 'help' })}>How to connect Google Calendar</button>}
     <h4>Download a copy</h4>
     <p>Each .ics file is a one-time copy. It won’t receive future changes.</p>
