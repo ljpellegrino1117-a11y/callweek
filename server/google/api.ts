@@ -107,7 +107,7 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     for (const reader of config.readers) {
       if (typeof reader !== 'string' || reader !== reader.toLowerCase() || !z.email().safeParse(reader).success ||
         reader.endsWith('@group.calendar.google.com') || reader.endsWith('.iam.gserviceaccount.com') ||
-        reader === writer || reader === owner || emails.has(reader) || extraReaders.has(reader)) {
+        reader === writer || emails.has(reader) || extraReaders.has(reader)) {
         throw new Error('Invalid Google Calendar configuration')
       }
       extraReaders.add(reader)
@@ -135,7 +135,7 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
     }
     const expected = new Set(emails)
     if (writer) expected.add(writer)
-    const seenExtra = new Set<string>()
+    const allowedReaders = new Set(extraReaders)
     const editor = service && target.doctor !== service.ownerDoctor ? accounts[target.doctor]?.toLowerCase() || undefined : undefined
     let self = false
     let manager: string | undefined
@@ -149,12 +149,9 @@ export async function checkTargets(config: GoogleConfig, team: Team, api: Calend
         continue
       }
       if (!expected.delete(account)) {
-        if (extraReaders.has(account) && !seenExtra.has(account)) {
-          seenExtra.add(account)
-          if (role !== 'reader') throw new Error('Unexpected Google calendar role')
-          continue
-        }
-        throw new Error('Unexpected Google calendar account')
+        if (!allowedReaders.delete(account)) throw new Error('Unexpected Google calendar account')
+        if (role !== 'reader') throw new Error('Unexpected Google calendar role')
+        continue
       }
       if (role === 'owner' && !manager && account !== writer) manager = account
       else if (role !== (account === writer || account === editor ? 'writer' : 'reader')) {
