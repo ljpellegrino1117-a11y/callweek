@@ -99,6 +99,9 @@ export class Store {
     db.exec(`
       CREATE TABLE IF NOT EXISTS invitations (doctor TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS calendar_addresses (doctor TEXT PRIMARY KEY REFERENCES accounts(doctor), email TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS feed_tokens (doctor TEXT PRIMARY KEY REFERENCES accounts(doctor), token TEXT UNIQUE NOT NULL, rotatedAt INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, doctor TEXT NOT NULL REFERENCES accounts(doctor), p256dh TEXT NOT NULL, auth TEXT NOT NULL, createdAt INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS password_resets (doctor TEXT PRIMARY KEY REFERENCES accounts(doctor), digest TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
     `)
   }
 
@@ -352,8 +355,123 @@ export class Store {
       if (previous && previous !== this.verifier(id)) throw new RuleError('Credentials changed. Please sign in again.')
       this.db.prepare('INSERT INTO accounts VALUES (?,?) ON CONFLICT(doctor) DO UPDATE SET verifier=excluded.verifier').run(id,hash)
       this.db.prepare('DELETE FROM invitations WHERE doctor=?').run(id)
+      this.db.prepare('DELETE FROM password_resets WHERE doctor=?').run(id)
       this.db.prepare('DELETE FROM sessions WHERE doctor=?').run(id)
     })
+  }
+
+  feedToken(doctor: string, now: number): string {
+    const existing = this.db.prepare('SELECT token FROM feed_tokens WHERE doctor=?').get(doctor)?.token
+    if (typeof existing === 'string') return existing
+    return this.write(() => {
+      const row = this.db.prepare('SELECT token FROM feed_tokens WHERE doctor=?').get(doctor)?.token
+      if (typeof row === 'string') return row
+      const token = randomBytes(32).toString('base64url')
+      this.db.prepare('INSERT INTO feed_tokens VALUES (?,?,?)').run(doctor, token, now)
+      return token
+    })
+  }
+
+  rotateFeedToken(doctor: string, now: number): string {
+    return this.write(() => {
+      const token = randomBytes(32).toString('base64url')
+      this.db.prepare(`INSERT INTO feed_tokens VALUES (?,?,?)
+        ON CONFLICT(doctor) DO UPDATE SET token=excluded.token, rotatedAt=excluded.rotatedAt`).run(doctor, token, now)
+      return token
+    })
+  }
+
+  feedOwner(token: string): string | null {
+    if (!token || token.length > 128) return null
+    const row = this.db.prepare('SELECT doctor FROM feed_tokens WHERE token=?').get(token)
+    return typeof row?.doctor === 'string' ? row.doctor : null
+  }
+
+  savePushSubscription(doctor: string, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, now: number) {
+    this.write(() => {
+      this.db.prepare(`INSERT INTO push_subscriptions VALUES (?,?,?,?,?)
+        ON CONFLICT(endpoint) DO UPDATE SET doctor=excluded.doctor, p256dh=excluded.p256dh, auth=excluded.auth, createdAt=excluded.createdAt`)
+        .run(sub.endpoint, doctor, sub.keys.p256dh, sub.keys.auth, now)
+    })
+  }
+
+  removePushSubscription(doctor: string, endpoint: string) {
+    this.db.prepare('DELETE FROM push_subscriptions WHERE doctor=? AND endpoint=?').run(doctor, endpoint)
+  }
+
+  removePushEndpoint(endpoint: string) {
+    this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').run(endpoint)
+  }
+
+  pushSubscriptions(doctors: string[]): { endpoint: string; doctor: string; keys: { p256dh: string; auth: string } }[] {
+    if (!doctors.length) return []
+    const placeholders = doctors.map(() => '?').join(',')
+    const rows = this.db.prepare(`SELECT endpoint, doctor, p256dh, auth FROM push_subscriptions WHERE doctor IN (${placeholders}) ORDER BY createdAt DESC`).all(...doctors)
+    return rows.map(row => ({
+      endpoint: String(row.endpoint),
+      doctor: String(row.doctor),
+      keys: { p256dh: String(row.p256dh), auth: String(row.auth) }
+    }))
+  }
+
+  pushEndpoints(doctor: string): string[] {
+    return this.db.prepare('SELECT endpoint FROM push_subscriptions WHERE doctor=? ORDER BY createdAt DESC').all(doctor)
+      .map(row => String(row.endpoint))
+  }
+
+  pushCounts(): Record<string, number> {
+    const counts = new Map(
+      this.db.prepare('SELECT doctor, COUNT(*) AS n FROM push_subscriptions GROUP BY doctor').all()
+        .map(row => [String(row.doctor), Number(row.n)])
+    )
+    return Object.fromEntries(this.setup.team.doctors.map(d => [d.id, counts.get(d.id) ?? 0]))
+  }
+
+  issuePasswordReset(doctor: string, codeDigest: string, expires: number) {
+    if (!this.setup.team.doctors.some(d => d.id === doctor)) throw new Error('Unknown doctor ID.')
+    if (!/^[a-f0-9]{64}$/.test(codeDigest) || !Number.isSafeInteger(expires) || expires <= 0) throw new Error('Invalid password reset.')
+    this.write(() => {
+      if (this.verifier(doctor) === undefined) throw new RuleError('This account has not been activated yet.')
+      this.db.prepare(`INSERT INTO password_resets VALUES (?,?,?)
+        ON CONFLICT(doctor) DO UPDATE SET digest=excluded.digest, expires=excluded.expires`).run(doctor, codeDigest, expires)
+    })
+  }
+
+  passwordResetValid(doctor: string, code: string, now: number) {
+    return this.verifier(doctor) !== undefined &&
+      !!this.db.prepare('SELECT 1 FROM password_resets WHERE digest=? AND doctor=? AND expires>?').get(digest(code), doctor, now)
+  }
+
+  resetPasswordWithCode(doctor: string, code: string, hash: string, now: number, old?: string): string | null {
+    return this.write(() => {
+      if (!this.passwordResetValid(doctor, code, now)) return null
+      this.db.prepare('DELETE FROM password_resets WHERE doctor=?').run(doctor)
+      this.db.prepare('UPDATE accounts SET verifier=? WHERE doctor=?').run(hash, doctor)
+      this.db.prepare('DELETE FROM sessions WHERE doctor=?').run(doctor)
+      return this.insertSession(doctor, now, old)
+    })
+  }
+
+  teamStatus(now: number) {
+    const active = new Set(this.db.prepare('SELECT doctor FROM accounts').all().map(r => String(r.doctor)))
+    const invites = new Map(
+      this.db.prepare('SELECT doctor, expires FROM invitations WHERE expires>?').all(now)
+        .map(r => [String(r.doctor), Number(r.expires)])
+    )
+    const resets = new Map(
+      this.db.prepare('SELECT doctor, expires FROM password_resets WHERE expires>?').all(now)
+        .map(r => [String(r.doctor), Number(r.expires)])
+    )
+    const addresses = new Set(this.db.prepare('SELECT doctor FROM calendar_addresses').all().map(r => String(r.doctor)))
+    const push = this.pushCounts()
+    return this.setup.team.doctors.map(d => ({
+      id: d.id,
+      active: active.has(d.id),
+      inviteExpires: invites.get(d.id) ?? null,
+      resetExpires: resets.get(d.id) ?? null,
+      hasAddress: addresses.has(d.id),
+      pushDevices: push[d.id] ?? 0
+    }))
   }
 
   startSession(doctor: string, now: number, old?: string) {

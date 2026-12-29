@@ -55,10 +55,21 @@ export type Publication = {
   sharedDoctors?: string[]
   addressSavedDoctors?: string[]
 }
+export type OrganizerMember = {
+  id: string
+  name: string
+  active: boolean
+  inviteExpires: number | null
+  resetExpires: number | null
+  email: string | null
+  googleShared: boolean
+  pushDevices: number
+}
 export type Snapshot = Ledger & {
   team: Team; actor: string; demo: boolean; now: number
   version: number; spans: Span[]; balances: Balance[]
   publication: Publication
+  isOrganizer?: boolean
   googleChanges?: GoogleReview[]
   reviewAvailable?: boolean
   startingDrafts?: { id: string; title: string; legs: Leg[] }[]

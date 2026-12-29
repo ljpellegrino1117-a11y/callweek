@@ -30,10 +30,39 @@ export const loginSchema = z.strictObject({
 export const calendarAddressSchema = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email())
 })
+const codeField = z.string().max(64).transform(s => s.replace(/[ -]/g, '').toUpperCase()).pipe(z.string().regex(/^[0-9A-F]{16}$/))
+const strongPassword = loginSchema.shape.password.refine(value => value.trim().length >= 14)
+
 export const activationSchema = calendarAddressSchema.extend({
   user: loginSchema.shape.user,
-  code: z.string().max(64).transform(s => s.replace(/[ -]/g, '').toUpperCase()).pipe(z.string().regex(/^[0-9A-F]{16}$/)),
-  password: loginSchema.shape.password.refine(value => value.trim().length >= 14)
+  code: codeField,
+  password: strongPassword
+})
+export const resetPasswordSchema = z.strictObject({
+  user: loginSchema.shape.user,
+  code: codeField,
+  password: strongPassword
+})
+export const organizerDoctorSchema = z.strictObject({
+  doctor: key
+})
+const pushEndpoint = z.string().trim().min(1).max(2048).refine(value => {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && !!url.hostname
+  } catch {
+    return false
+  }
+}, 'Use an HTTPS push endpoint.')
+export const pushSubscribeSchema = z.strictObject({
+  endpoint: pushEndpoint,
+  keys: z.strictObject({
+    p256dh: z.string().min(1).max(256).regex(/^[A-Za-z0-9+/_-]+={0,2}$/),
+    auth: z.string().min(1).max(128).regex(/^[A-Za-z0-9+/_-]+={0,2}$/)
+  })
+})
+export const pushUnsubscribeSchema = z.strictObject({
+  endpoint: pushEndpoint
 })
 export const passwordSchema = z.strictObject({
   current: z.string().max(256),

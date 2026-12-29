@@ -76,14 +76,18 @@ function fold(line: string) {
 }
 
 export function ics(team: Team, doctor: string, events: CalendarEvent[]): string {
+  const label = doctor === 'all' ? 'All Call' : doctorName(team, doctor)
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Callweek//Duty Roster//EN',
-    'X-WR-CALNAME:' + text(team.name + ' · ' + doctorName(team, doctor))
+    'X-WR-CALNAME:' + text(team.name + ' · ' + label),
+    'X-WR-TIMEZONE:' + text(team.zone),
+    'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
+    'X-PUBLISHED-TTL:PT15M'
   ]
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
   for (const event of events) {
-    if (event.doctor !== doctor) continue
-    const key = JSON.stringify([team.name, team.zone, team.anchor, doctor, event.start])
+    if (doctor !== 'all' && event.doctor !== doctor) continue
+    const key = JSON.stringify([team.name, team.zone, team.anchor, event.doctor, event.start])
     const uid = createHash('sha256').update(key).digest('hex')
     lines.push(
       'BEGIN:VEVENT', 'UID:' + uid + '@callweek.invalid', 'DTSTAMP:' + stamp,

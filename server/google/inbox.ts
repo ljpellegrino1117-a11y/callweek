@@ -81,17 +81,24 @@ function binding(target: Target) {
   return digest(target.namespace, target.doctor, target.id)
 }
 
-export type Inbox = { db: DatabaseSync; now: () => number }
+export type Inbox = {
+  db: DatabaseSync
+  now: () => number
+  onChanges?: (changes: GoogleChange[]) => void
+}
 
 export async function collectGoogleChanges(
   { db, now }: Inbox, api: CalendarApi, team: Team, target: Target, observed: Observed[], events: CalendarEvent[]
-) {
+): Promise<GoogleChange[]> {
   tables(db)
   const key = binding(target)
   const insert = db.prepare('INSERT INTO google_changes VALUES (?, ?, ?) ON CONFLICT(revision) DO NOTHING')
+  const created: GoogleChange[] = []
   const record = (id: string, revision: unknown, before?: Interval, after?: Interval) => {
     const change: GoogleChange = { id: randomUUID(), doctor: target.doctor, before, after, detectedAt: now() }
-    insert.run(change.id, digest(key, id, revision), JSON.stringify(change))
+    if (insert.run(change.id, digest(key, id, revision), JSON.stringify(change)).changes === 1) {
+      created.push(change)
+    }
   }
   const row = db.prepare('SELECT slots FROM google_baselines WHERE binding=?').get(key)
   const prior: Slot[] = row ? JSON.parse(String(row.slots)) : []
@@ -121,6 +128,7 @@ export async function collectGoogleChanges(
       record(item.data.id, after, undefined, after)
     }
   }
+  return created
 }
 
 export function rememberGoogleSlots(db: DatabaseSync, target: Target, observed: Observed[]) {

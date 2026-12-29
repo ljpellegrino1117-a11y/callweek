@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
+import type { GoogleChange } from '../../shared/google.ts'
 import type { Team } from '../../shared/types.ts'
 import { checkTargets, googleClient, listAll, type CalendarApi, type GoogleConfig, type Target } from './api.ts'
 import type { CalendarEvent } from './events.ts'
@@ -140,7 +141,13 @@ export async function syncGoogle(
   for (const target of targets) plans.push(await reconcile(api, target, events))
 
   if (inbox) {
-    for (const plan of plans) await collectGoogleChanges(inbox, api, team, plan.target, plan.observed, events)
+    const created: GoogleChange[] = []
+    for (const plan of plans) {
+      created.push(...await collectGoogleChanges(inbox, api, team, plan.target, plan.observed, events))
+    }
+    if (created.length) {
+      try { inbox.onChanges?.(created) } catch {}
+    }
   }
 
   await publishPhase(api, plans, events, 'changes')

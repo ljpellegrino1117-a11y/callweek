@@ -5,6 +5,7 @@ import { schedule } from './domain.ts'
 import { calendarEvents, syncGoogle } from './google.ts'
 import { checkTargets, googleClient, type CalendarApi, type GoogleConfig } from './google/api.ts'
 import { dataPath, type Store } from './store.ts'
+import type { GoogleChange } from '../shared/google.ts'
 import type { Ledger, Publication, Team } from '../shared/types.ts'
 
 const googleSchema = z.strictObject({
@@ -72,9 +73,9 @@ export function projection(team:Team, ledger:Ledger, installed:number, now:numbe
 }
 
 export type GoogleSender = (...args: Parameters<typeof syncGoogle>) => Promise<Awaited<ReturnType<typeof syncGoogle>> | void>
-type PublisherOptions={store:Store;demo:boolean;now:()=>number;config?:BoundGoogleConfig;send?:GoogleSender;api?:CalendarApi}
+type PublisherOptions={store:Store;demo:boolean;now:()=>number;config?:BoundGoogleConfig;send?:GoogleSender;api?:CalendarApi;onChanges?:(changes:GoogleChange[])=>void}
 
-export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherOptions) {
+export function publisher({store,demo,now,config,send=syncGoogle,api,onChanges}:PublisherOptions) {
   if (demo && config) throw new Error('Demo mode cannot publish to Google.')
   if (config) checkBinding(store,config)
   const team=store.team
@@ -132,7 +133,7 @@ export function publisher({store,demo,now,config,send=syncGoogle,api}:PublisherO
           const result=await request(...args)
           guard()
           return result
-        },dedicated ? { db:store.db, now } : undefined)
+        },dedicated ? { db:store.db, now, onChanges } : undefined)
         if (result?.sharedDoctors) sharedDoctors=result.sharedDoctors
         lastSync=now()
       }
