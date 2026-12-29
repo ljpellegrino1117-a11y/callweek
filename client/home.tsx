@@ -9,7 +9,7 @@ import {
   activate, calendarAddress, calendarAddresses, changePassword, feedToken, issueInvite,
   issuePasswordReset, login, message, organizerTeam, pushConfig, resetFeedToken, resetPassword,
   saveCalendarAddress, subscribePush, testPush, unsubscribePush,
-  type IssuedCode, type PushConfigResponse,
+  type PushConfigResponse,
 } from './api.ts'
 import { doctor, firstName, stagedLegs, waitingFor } from './model.ts'
 import { newTrade, requestTitle } from './trades.ts'
@@ -17,6 +17,22 @@ import { at, dateLabel, day, duration, dutyDay, shortZone, stamp, timeAt, zoned 
 import { waitingLabel } from './requests.tsx'
 import { buildFeedUrls, formatCode, unreadCount, urlBase64ToUint8Array } from './useCalendar.ts'
 import { Avatar, Name, Notice, Route, Sheet, useDesk } from './ui.tsx'
+
+function useCopied() {
+  const [copied, setCopied] = useState<string | null>(null)
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(null), 2500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  async function copy(key: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(key)
+    } catch {}
+  }
+  return { copied, copy }
+}
 
 function CalendarEmail({ value, disabled }: { value?: string; disabled: boolean }) {
   return <label>Google Calendar email
@@ -56,11 +72,9 @@ export function SignIn({ entry }: { entry: Entry }) {
     setBusy(true)
     setError('')
     try {
-      if (extra?.kind === 'join') {
-        await activate({ user, password, code: extra.code, email: extra.email })
-        history.replaceState(null, '', '/')
-      } else if (extra?.kind === 'reset') {
-        await resetPassword({ user, code: extra.code, password })
+      if (extra) {
+        if (extra.kind === 'join') await activate({ user, password, code: extra.code, email: extra.email })
+        else await resetPassword({ user, code: extra.code, password })
         history.replaceState(null, '', '/')
       } else await login(user, password)
       window.location.reload()
@@ -109,20 +123,16 @@ export function SignIn({ entry }: { entry: Entry }) {
         <p>{subtitle}</p>
         <form key={mode} method="post" onSubmit={submit}>
           <label>Username<input name="user" required autoComplete="username" autoCapitalize="none" spellCheck={false} /></label>
-          {mode === 'join' ? <>
-            <label>Setup code<input name="code" required autoComplete="one-time-code" autoCapitalize="characters"
+          {mode !== 'login' ? <>
+            <label>{mode === 'reset' ? 'Reset code' : 'Setup code'}<input name="code" required autoComplete="one-time-code" autoCapitalize="characters"
               spellCheck={false} placeholder="XXXX XXXX XXXX XXXX" /></label>
-            <CalendarEmail disabled={busy} />
-            <small id="email-help">Your organizer will verify this address before sharing. It gives Callweek no access to your Google account.</small>
+            {mode === 'join' && <>
+              <CalendarEmail disabled={busy} />
+              <small id="email-help">Your organizer will verify this address before sharing. It gives Callweek no access to your Google account.</small>
+            </>}
             <label>New Callweek password<input name="password" type="password" required minLength={14} maxLength={256}
               autoComplete="new-password" aria-describedby="password-help" /></label>
             <small id="password-help">Use 14–256 characters. Keep your Google password separate.</small>
-          </> : mode === 'reset' ? <>
-            <label>Reset code<input name="code" required autoComplete="one-time-code" autoCapitalize="characters"
-              spellCheck={false} placeholder="XXXX XXXX XXXX XXXX" /></label>
-            <label>New Callweek password<input name="password" type="password" required minLength={14} maxLength={256}
-              autoComplete="new-password" aria-describedby="reset-password-help" /></label>
-            <small id="reset-password-help">Use 14–256 characters. Keep your Google password separate.</small>
           </> : <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>}
           <button className="primary wide" type="submit" disabled={busy}>
             {mode === 'join' ? (busy ? 'Setting up…' : 'Set up account')
@@ -437,20 +447,7 @@ function CalendarAddress({ actor }: { actor: string }) {
 
 function TeamGoogleSync({ addresses }: { addresses: Record<string, string | null> }) {
   const { data: { team, publication: pub } } = useDesk()
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!copiedId) return
-    const timer = window.setTimeout(() => setCopiedId(null), 2500)
-    return () => window.clearTimeout(timer)
-  }, [copiedId])
-
-  async function copyEmail(id: string, address: string) {
-    try {
-      await navigator.clipboard.writeText(address)
-      setCopiedId(id)
-    } catch {}
-  }
+  const { copied: copiedId, copy: copyEmail } = useCopied()
 
   return <>
     <h4>Team Google Sync</h4>
@@ -485,7 +482,7 @@ function AppleCalendarFeeds({ actor }: { actor: string }) {
   const [token, setToken] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const { copied: copiedKey, copy: copyLink } = useCopied()
   const [confirmReset, setConfirmReset] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [resetError, setResetError] = useState('')
@@ -503,19 +500,6 @@ function AppleCalendarFeeds({ actor }: { actor: string }) {
     })
     return () => { ignore = true }
   }, [actor, attempt])
-
-  useEffect(() => {
-    if (!copiedKey) return
-    const timer = window.setTimeout(() => setCopiedKey(null), 2500)
-    return () => window.clearTimeout(timer)
-  }, [copiedKey])
-
-  async function copyLink(key: string, url: string) {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopiedKey(key)
-    } catch {}
-  }
 
   async function doReset() {
     if (resetting) return
@@ -535,82 +519,82 @@ function AppleCalendarFeeds({ actor }: { actor: string }) {
   }
 
   const teammates = team.doctors.filter(d => d.id !== actor)
+  const feeds = token ? {
+    mine: buildFeedUrls(location.host, location.protocol, token, actor),
+    all: buildFeedUrls(location.host, location.protocol, token, 'all'),
+  } : null
 
   return <>
     <h4>Apple Calendar (Live)</h4>
     <p className="hint">Subscribe once on iPhone, iPad, or Mac. Approved trades update automatically in Apple Calendar.</p>
     {error ? <Notice>{error} <button type="button" className="link" onClick={() => { setError(''); setAttempt(i => i + 1) }}>Retry</button></Notice>
-      : !token ? <p role="status">Loading live calendar links…</p>
-        : (() => {
-          const myUrls = buildFeedUrls(location.host, location.protocol, token, actor)
-          const allUrls = buildFeedUrls(location.host, location.protocol, token, 'all')
-          return <>
-            <div className="list">
-              <div className="feed-row">
-                <a className="feed-link" href={myUrls.webcal}>
-                  <span className="row-copy">
-                    <Name id={actor} full />
-                    <small>My shifts · open in Apple Calendar</small>
-                  </span>
-                  <ArrowUpRight size={16} className="muted" aria-hidden="true" />
-                </a>
-                <button type="button" className="copy-pill" aria-label="Copy link for My shifts"
-                  onClick={() => copyLink('mine', myUrls.https)}>
-                  {copiedKey === 'mine' ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy link</>}
-                </button>
-              </div>
-              <div className="feed-row">
-                <a className="feed-link" href={allUrls.webcal}>
-                  <span className="row-copy">
-                    <strong>All Team (Combined)</strong>
-                    <small>Every doctor · open in Apple Calendar</small>
-                  </span>
-                  <ArrowUpRight size={16} className="muted" aria-hidden="true" />
-                </a>
-                <button type="button" className="copy-pill" aria-label="Copy link for All Team"
-                  onClick={() => copyLink('all', allUrls.https)}>
-                  {copiedKey === 'all' ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy link</>}
-                </button>
-              </div>
+      : !feeds ? <p role="status">Loading live calendar links…</p>
+        : <>
+          <div className="list">
+            <div className="feed-row">
+              <a className="feed-link" href={feeds.mine.webcal}>
+                <span className="row-copy">
+                  <Name id={actor} full />
+                  <small>My shifts · open in Apple Calendar</small>
+                </span>
+                <ArrowUpRight size={16} className="muted" aria-hidden="true" />
+              </a>
+              <button type="button" className="copy-pill" aria-label="Copy link for My shifts"
+                onClick={() => copyLink('mine', feeds.mine.https)}>
+                {copiedKey === 'mine' ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy link</>}
+              </button>
             </div>
-            {teammates.length > 0 && <div className="list">
-              <details className="help-item">
-                <summary>Individual teammate feeds</summary>
-                <div className="teammate-feeds">
-                  {teammates.map(d => {
-                    const urls = buildFeedUrls(location.host, location.protocol, token, d.id)
-                    return <div className="feed-row" key={d.id}>
-                      <a className="feed-link" href={urls.webcal}>
-                        <Name id={d.id} full />
-                        <ArrowUpRight size={16} className="muted" aria-hidden="true" />
-                      </a>
-                      <button type="button" className="copy-pill" aria-label={'Copy link for ' + d.name}
-                        onClick={() => copyLink(d.id, urls.https)}>
-                        {copiedKey === d.id ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy link</>}
-                      </button>
-                    </div>
-                  })}
-                </div>
-              </details>
-            </div>}
-            <p role="status" className="sr">{copiedKey ? 'Calendar link copied' : ''}</p>
-            {resetError && <Notice>{resetError}</Notice>}
-            {resetSuccess && <p role="status" className="success"><CircleCheck size={17} />Feed links reset. Re-subscribe using the updated links above.</p>}
-            {confirmReset ? <div className="inline-confirm">
-              <p>Old Apple Calendar links will stop updating immediately.</p>
-              <div className="inline-confirm-actions">
-                <button type="button" className="secondary danger wide" disabled={resetting} onClick={doReset}>
-                  {resetting ? 'Resetting…' : 'Confirm reset'}
-                </button>
-                <button type="button" className="link wide" disabled={resetting} onClick={() => setConfirmReset(false)}>
-                  Cancel
-                </button>
+            <div className="feed-row">
+              <a className="feed-link" href={feeds.all.webcal}>
+                <span className="row-copy">
+                  <strong>All Team (Combined)</strong>
+                  <small>Every doctor · open in Apple Calendar</small>
+                </span>
+                <ArrowUpRight size={16} className="muted" aria-hidden="true" />
+              </a>
+              <button type="button" className="copy-pill" aria-label="Copy link for All Team"
+                onClick={() => copyLink('all', feeds.all.https)}>
+                {copiedKey === 'all' ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy link</>}
+              </button>
+            </div>
+          </div>
+          {teammates.length > 0 && <div className="list">
+            <details className="help-item">
+              <summary>Individual teammate feeds</summary>
+              <div className="teammate-feeds">
+                {teammates.map(d => {
+                  const urls = buildFeedUrls(location.host, location.protocol, token!, d.id)
+                  return <div className="feed-row" key={d.id}>
+                    <a className="feed-link" href={urls.webcal}>
+                      <Name id={d.id} full />
+                      <ArrowUpRight size={16} className="muted" aria-hidden="true" />
+                    </a>
+                    <button type="button" className="copy-pill" aria-label={'Copy link for ' + d.name}
+                      onClick={() => copyLink(d.id, urls.https)}>
+                      {copiedKey === d.id ? <><Check size={14} />Copied</> : <><Copy size={14} />Copy link</>}
+                    </button>
+                  </div>
+                })}
               </div>
-            </div> : <button type="button" className="link danger" onClick={() => { setResetSuccess(false); setConfirmReset(true) }}>
-              <RotateCcw size={15} />Reset feed links
-            </button>}
-          </>
-        })()}
+            </details>
+          </div>}
+          <p role="status" className="sr">{copiedKey ? 'Calendar link copied' : ''}</p>
+          {resetError && <Notice>{resetError}</Notice>}
+          {resetSuccess && <p role="status" className="success"><CircleCheck size={17} />Feed links reset. Re-subscribe using the updated links above.</p>}
+          {confirmReset ? <div className="inline-confirm">
+            <p>Old Apple Calendar links will stop updating immediately.</p>
+            <div className="inline-confirm-actions">
+              <button type="button" className="secondary danger wide" disabled={resetting} onClick={doReset}>
+                {resetting ? 'Resetting…' : 'Confirm reset'}
+              </button>
+              <button type="button" className="link wide" disabled={resetting} onClick={() => setConfirmReset(false)}>
+                Cancel
+              </button>
+            </div>
+          </div> : <button type="button" className="link danger" onClick={() => { setResetSuccess(false); setConfirmReset(true) }}>
+            <RotateCcw size={15} />Reset feed links
+          </button>}
+        </>}
   </>
 }
 
@@ -706,10 +690,7 @@ export function Notifications() {
   const [actionError, setActionError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
 
-  const hasPushApis = typeof window !== 'undefined' &&
-    'Notification' in window &&
-    'serviceWorker' in navigator &&
-    'PushManager' in window
+  const hasPushApis = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window
 
   useEffect(() => {
     let ignore = false
@@ -764,20 +745,22 @@ export function Notifications() {
       }
       const raw = sub.toJSON()
       if (!raw.endpoint || !raw.keys?.p256dh || !raw.keys?.auth) {
-        throw new Error('This browser returned an incomplete push subscription.')
+        setActionError('This browser returned an incomplete push subscription.')
+        return
       }
+      const nextEndpoint = raw.endpoint
       await subscribePush(actor, {
-        endpoint: raw.endpoint,
+        endpoint: nextEndpoint,
         keys: { p256dh: raw.keys.p256dh, auth: raw.keys.auth },
       })
-      setEndpoint(raw.endpoint)
+      setEndpoint(nextEndpoint)
       setConfig(prev => prev ? {
         ...prev,
-        endpoints: prev.endpoints.includes(raw.endpoint!) ? prev.endpoints : [...prev.endpoints, raw.endpoint!],
+        endpoints: prev.endpoints.includes(nextEndpoint) ? prev.endpoints : [...prev.endpoints, nextEndpoint],
       } : prev)
       setStatusMessage('Notifications turned on for this device.')
     } catch (e) {
-      setActionError(e instanceof Error && !(e instanceof DOMException) ? e.message : message(e))
+      setActionError(message(e))
     } finally {
       setBusy(false)
     }
@@ -793,9 +776,8 @@ export function Notifications() {
       const sub = reg ? await reg.pushManager.getSubscription() : null
       if (sub) await sub.unsubscribe().catch(() => {})
       await unsubscribePush(actor, endpoint)
-      const removed = endpoint
       setEndpoint(null)
-      setConfig(prev => prev ? { ...prev, endpoints: prev.endpoints.filter(item => item !== removed) } : prev)
+      setConfig(prev => prev ? { ...prev, endpoints: prev.endpoints.filter(item => item !== endpoint) } : prev)
       setStatusMessage('Notifications turned off on this device.')
     } catch (e) {
       setActionError(message(e))
@@ -902,7 +884,7 @@ export function TeamSetup() {
   const [confirmReset, setConfirmReset] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
   const [issued, setIssued] = useState<Record<string, { kind: 'invite' | 'reset'; code: string; expires: number }>>({})
-  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const { copied: copiedKey, copy: copyText } = useCopied()
 
   useEffect(() => {
     let ignore = false
@@ -916,19 +898,6 @@ export function TeamSetup() {
     })
     return () => { ignore = true }
   }, [actor, attempt])
-
-  useEffect(() => {
-    if (!copiedKey) return
-    const timer = window.setTimeout(() => setCopiedKey(null), 2500)
-    return () => window.clearTimeout(timer)
-  }, [copiedKey])
-
-  async function copyText(key: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopiedKey(key)
-    } catch {}
-  }
 
   async function shareCode(member: OrganizerMember, kind: 'invite' | 'reset', code: string) {
     const formatted = formatCode(code)
@@ -953,13 +922,13 @@ export function TeamSetup() {
     setBusyDoctor(memberId)
     setActionError('')
     try {
-      const result: IssuedCode = kind === 'invite'
+      const result = kind === 'invite'
         ? await issueInvite(actor, memberId)
         : await issuePasswordReset(actor, memberId)
       setIssued(prev => ({ ...prev, [memberId]: { kind, code: result.code, expires: result.expires } }))
-      setMembers(prev => prev ? prev.map(m => m.id !== memberId ? m : (
-        kind === 'invite' ? { ...m, inviteExpires: result.expires } : { ...m, resetExpires: result.expires }
-      )) : prev)
+      if (kind === 'invite') {
+        setMembers(prev => prev ? prev.map(m => m.id === memberId ? { ...m, inviteExpires: result.expires } : m) : prev)
+      }
       setConfirmReset(null)
     } catch (e) {
       setActionError(message(e))
@@ -972,8 +941,6 @@ export function TeamSetup() {
     return <Notice>{loadError} <button type="button" className="link" onClick={() => { setLoadError(''); setAttempt(i => i + 1) }}>Retry</button></Notice>
   }
   if (!members) return <p role="status">Loading team setup…</p>
-
-  const shortExpires = (ms: number) => dateLabel(zoned(ms, team).toPlainDate(), false)
 
   return <>
     <h3>Team setup</h3>
@@ -993,7 +960,7 @@ export function TeamSetup() {
               <div className="spread">
                 <strong>{member.name}</strong>
                 <span className={'status ' + (member.active ? 'approved' : inviteValid ? 'pending' : '')}>
-                  {member.active ? 'Active' : inviteValid ? `Invited · expires ${shortExpires(member.inviteExpires!)}` : 'Not invited'}
+                  {member.active ? 'Active' : inviteValid ? `Invited · expires ${dateLabel(zoned(member.inviteExpires!, team).toPlainDate(), false)}` : 'Not invited'}
                 </span>
               </div>
               <small>Username: {member.id}</small>

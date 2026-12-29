@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Command, Entry, Leg, Request, Snapshot, Span, Team } from '../shared/types.ts'
+import type { Command, Entry, Request, Snapshot, Span, Team } from '../shared/types.ts'
 import { barPeriod } from '../shared/calendar.ts'
 import { draft, HttpError, logout, message, sameView, session, state, submit, upcoming } from './api.ts'
 import { continuous, firstName, intersects, waitingFor } from './model.ts'
@@ -9,15 +9,13 @@ import type { Screen } from './ui.tsx'
 
 const currentMonth = (data: Snapshot) => monthOf(zoned(data.now, data.team).toPlainDate())
 
-export const PULL_REFRESH_THRESHOLD = 64
-
 export function swipeMonthDelta(dx: number, dy: number): -1 | 0 | 1 {
   if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.3) return 0
   return dx < 0 ? 1 : -1
 }
 
 export function pullRefreshTriggered(dy: number, dx: number): boolean {
-  return dy >= PULL_REFRESH_THRESHOLD && dy > Math.abs(dx) * 1.5
+  return dy >= 64 && dy > Math.abs(dx) * 1.5
 }
 
 export function buildFeedUrls(host: string, protocol: string, token: string, target: string) {
@@ -52,13 +50,12 @@ export function formatHandoffRange(start: number, end: number, team: Team): stri
   return `${dateLabel(s, false)} · ${nonBreakingTime(start, team)} – ${dateLabel(e, false)} · ${nonBreakingTime(end, team)}`
 }
 
-export type AgendaItem =
+type AgendaItem =
   | { kind: 'coverage'; doctor: string; start: number; end: number; date: Day }
-  | { kind: 'proposed'; doctor: string; from?: string; start: number; end: number; date: Day; request: Request; leg?: Leg }
+  | { kind: 'proposed'; doctor: string; from?: string; start: number; end: number; date: Day; request: Request }
 
-export type AgendaGroup = {
+type AgendaGroup = {
   key: string
-  weekStart: Day
   label: string
   items: AgendaItem[]
 }
@@ -122,7 +119,6 @@ export function agendaGroups(
         end: leg.end,
         date: dutyDay(Math.max(leg.start, monthStart), team),
         request: r,
-        leg,
       })
     }
   }
@@ -144,7 +140,6 @@ export function agendaGroups(
       const endOfWeek = startOfWeek.add({ days: 6 })
       group = {
         key,
-        weekStart: startOfWeek,
         label: `${shortMonthDay(startOfWeek)} – ${shortMonthDay(endOfWeek)}`,
         items: [],
       }

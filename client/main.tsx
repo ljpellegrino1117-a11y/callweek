@@ -122,8 +122,14 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [pullRefreshing])
 
+  function resetPull() {
+    pullStart.current = null
+    setPullDy(0)
+    setPullReady(false)
+  }
+
   function onMobileTouchStart(e: TouchEvent<HTMLElement>) {
-    if (!isMobile || e.touches.length !== 1 || window.scrollY > 0 || document.querySelector('dialog[open]')) {
+    if (e.touches.length !== 1 || window.scrollY > 0 || stack.length > 0) {
       pullStart.current = null
       return
     }
@@ -134,12 +140,7 @@ function App() {
   function onMobileTouchMove(e: TouchEvent<HTMLElement>) {
     const start = pullStart.current
     if (!start || e.touches.length !== 1) return
-    if (window.scrollY > 0 || document.querySelector('dialog[open]')) {
-      pullStart.current = null
-      setPullDy(0)
-      setPullReady(false)
-      return
-    }
+    if (window.scrollY > 0 || stack.length > 0) return resetPull()
     const touch = e.touches[0]
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
@@ -157,16 +158,14 @@ function App() {
 
   function onMobileTouchEnd(e: TouchEvent<HTMLElement>) {
     const start = pullStart.current
-    pullStart.current = null
-    if (start && e.changedTouches.length === 1 && window.scrollY <= 0 && !document.querySelector('dialog[open]')) {
+    if (start && e.changedTouches.length === 1 && window.scrollY <= 0 && stack.length === 0) {
       const touch = e.changedTouches[0]
       if (pullRefreshTriggered(touch.clientY - start.y, touch.clientX - start.x)) {
         setPullRefreshing(true)
         refresh()
       }
     }
-    setPullDy(0)
-    setPullReady(false)
+    resetPull()
   }
 
   const pullHeight = pullRefreshing ? 44 : pullDy
@@ -267,7 +266,7 @@ function App() {
         onTouchStart={onMobileTouchStart}
         onTouchMove={onMobileTouchMove}
         onTouchEnd={onMobileTouchEnd}
-        onTouchCancel={() => { pullStart.current = null; setPullDy(0); setPullReady(false) }}>
+        onTouchCancel={resetPull}>
         <div className={'pull-indicator' + (pullHeight > 0 ? ' visible' : '') + (pullReady ? ' ready' : '') + (pullRefreshing ? ' refreshing' : '')}
           style={{ height: pullHeight + 'px' }}
           aria-live="polite">

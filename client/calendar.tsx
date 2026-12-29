@@ -126,35 +126,29 @@ export function Calendar({ month, spans, move, hideHeader = false }: MonthProps)
         : groups.map(group => <div className="agenda-week" key={group.key}>
           <h2 className="agenda-week-title">{group.label}</h2>
           <div className="list">
-            {group.items.map((item, i) => item.kind === 'coverage'
-              ? <button key={'c-' + item.doctor + '-' + item.start + '-' + i} className="row agenda-row"
-                onClick={() => open({ page: 'day', date: item.date })}>
-                <span className="agenda-copy">
-                  <span className="agenda-head"><Name id={item.doctor} full /></span>
-                  <small className="agenda-range">{formatHandoffRange(item.start, item.end, team)}</small>
+            {group.items.map((item, i) => <button
+              key={(item.kind === 'coverage' ? 'c-' + item.doctor : 'p-' + item.request.id) + '-' + item.start + '-' + i}
+              className={'row agenda-row' + (item.kind === 'proposed' ? ' proposed' : '')}
+              onClick={() => open(item.kind === 'coverage'
+                ? { page: 'day', date: item.date }
+                : { page: 'request', id: item.request.id })}>
+              <span className="agenda-copy">
+                <span className="agenda-head">
+                  {item.kind === 'proposed' && item.from
+                    ? <Route from={item.from} to={item.doctor} />
+                    : <Name id={item.doctor} full />}
+                  {item.kind === 'proposed' && <span className={'agenda-proposal-badge' + (item.request.urgent ? ' urgent' : '')}>
+                    <ArrowLeftRight size={12} aria-hidden="true" />
+                    {item.request.urgent ? 'Urgent · Pending' : item.request.kind === 'cancel' ? 'Cancel · Pending' : 'Pending'}
+                  </span>}
                 </span>
-                <span className="agenda-meta">
-                  <span className="agenda-duration">{duration(item)}</span>
-                  <ChevronRight size={17} className="muted" aria-hidden="true" />
-                </span>
-              </button>
-              : <button key={'p-' + item.request.id + '-' + item.start + '-' + i} className="row agenda-row proposed"
-                onClick={() => open({ page: 'request', id: item.request.id })}>
-                <span className="agenda-copy">
-                  <span className="agenda-head">
-                    {item.from ? <Route from={item.from} to={item.doctor} /> : <Name id={item.doctor} full />}
-                    <span className={'agenda-proposal-badge' + (item.request.urgent ? ' urgent' : '')}>
-                      <ArrowLeftRight size={12} aria-hidden="true" />
-                      {item.request.urgent ? 'Urgent · Pending' : item.request.kind === 'cancel' ? 'Cancel · Pending' : 'Pending'}
-                    </span>
-                  </span>
-                  <small className="agenda-range">{formatHandoffRange(item.start, item.end, team)}</small>
-                </span>
-                <span className="agenda-meta">
-                  <span className="agenda-duration">{duration(item)}</span>
-                  <ChevronRight size={17} className="muted" aria-hidden="true" />
-                </span>
-              </button>)}
+                <small className="agenda-range">{formatHandoffRange(item.start, item.end, team)}</small>
+              </span>
+              <span className="agenda-meta">
+                <span className="agenda-duration">{duration(item)}</span>
+                <ChevronRight size={17} className="muted" aria-hidden="true" />
+              </span>
+            </button>)}
           </div>
         </div>)}
     </div>}

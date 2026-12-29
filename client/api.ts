@@ -2,16 +2,12 @@ import type { Command, Entry, OrganizerMember, Proposal, Snapshot } from '../sha
 import { canBrowse, monthOf, moveMonth, zoned } from './time.ts'
 import { continuous } from './model.ts'
 
-export type PushSubscriptionPayload = {
-  endpoint: string
-  keys: { p256dh: string; auth: string }
-}
 export type PushConfigResponse = {
   enabled: boolean
   publicKey: string | null
   endpoints: string[]
 }
-export type IssuedCode = {
+type IssuedCode = {
   doctor: string
   code: string
   expires: number
@@ -72,7 +68,7 @@ export const resetFeedToken = (actor: string) =>
   postJson<{ token: string }>('/api/feed-token/reset', {}, { 'X-Callweek-Actor': actor })
 export const pushConfig = (actor: string) =>
   json<PushConfigResponse>('/api/push/config', { headers: { 'X-Callweek-Actor': actor } })
-export const subscribePush = (actor: string, sub: PushSubscriptionPayload) =>
+export const subscribePush = (actor: string, sub: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
   post('/api/push/subscribe', sub, { 'X-Callweek-Actor': actor })
 export const unsubscribePush = (actor: string, endpoint: string) =>
   post('/api/push/unsubscribe', { endpoint }, { 'X-Callweek-Actor': actor })
