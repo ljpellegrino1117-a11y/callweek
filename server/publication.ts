@@ -8,16 +8,22 @@ import { dataPath, type Store } from './store.ts'
 import type { GoogleChange } from '../shared/google.ts'
 import type { Ledger, Publication, Team } from '../shared/types.ts'
 
+const readerEmail = z.email().toLowerCase().refine(
+  email => !email.endsWith('@group.calendar.google.com') && !email.endsWith('.iam.gserviceaccount.com')
+)
+const readerList = z.array(readerEmail).transform(list => [...new Set(list)])
+
 const googleSchema = z.strictObject({
   clientId: z.string().min(1),
   clientSecret: z.string().min(1),
   namespace: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
   calendars: z.record(z.string(),z.string().endsWith('@group.calendar.google.com')),
-  accounts: z.record(z.string(),z.email())
+  accounts: z.record(z.string(),z.email()),
+  readers: readerList.optional()
 })
 
 const authorized = googleSchema.extend({installationId:z.uuid(),refreshToken:z.string().min(1)})
-const service = authorized.pick({installationId:true,namespace:true,calendars:true}).extend({
+const service = authorized.pick({installationId:true,namespace:true,calendars:true,readers:true}).extend({
   ownerDoctor:z.string().min(1), ownerEmail:z.email().toLowerCase(),
   clientEmail:z.email().toLowerCase().endsWith('.iam.gserviceaccount.com'), privateKey:z.string().min(1)
 })
@@ -36,6 +42,26 @@ export function checkBinding(store:Store, config:BoundGoogleConfig | Omit<z.infe
       throw new Error('Google settings must match this roster’s doctor IDs.')
     }
   }
+  if (config.readers?.length) {
+    const reserved = new Set<string>(
+      'accounts' in config
+        ? Object.values(config.accounts).map(email => email.toLowerCase())
+        : [config.ownerEmail.toLowerCase(), config.clientEmail.toLowerCase()]
+    )
+    if (config.readers.some(reader => reserved.has(reader.toLowerCase()))) {
+      throw new Error('Google settings for read-only readers must not overlap team or service accounts.')
+    }
+  }
+}
+
+function parseReaders(raw:string | undefined) {
+  if (!raw?.trim()) return []
+  const items = raw.split(',').map(item => item.trim()).filter(Boolean)
+  try {
+    return readerList.parse(items)
+  } catch {
+    throw new Error('Google settings for read-only readers are invalid.')
+  }
 }
 
 export function googleConfig(path:string) {
@@ -47,14 +73,22 @@ export function googleConfig(path:string) {
   }
 }
 
-export function googleSettings({CALLWEEK_GOOGLE:path,CALLWEEK_SERVICE_B64:encoded}:NodeJS.ProcessEnv) {
+export function googleSettings({CALLWEEK_GOOGLE:path,CALLWEEK_SERVICE_B64:encoded,CALLWEEK_GOOGLE_READERS:rawReaders}:NodeJS.ProcessEnv) {
   if (path && encoded) throw new Error('Google settings must use only one authorization method.')
-  if (!encoded) return path ? googleConfig(path) : undefined
-  try {
-    return service.parse(JSON.parse(Buffer.from(z.base64().parse(encoded),'base64').toString('utf8')))
-  } catch {
-    throw new Error('Google settings for the service account are invalid.')
+  const envReaders = parseReaders(rawReaders)
+  let base: BoundGoogleConfig | undefined
+  if (encoded) {
+    try {
+      base = service.parse(JSON.parse(Buffer.from(z.base64().parse(encoded),'base64').toString('utf8')))
+    } catch {
+      throw new Error('Google settings for the service account are invalid.')
+    }
+  } else if (path) {
+    base = googleConfig(path)
   }
+  if (!base) return undefined
+  const readers = [...new Set([...(base.readers ?? []), ...envReaders])]
+  return readers.length ? {...base, readers} : base
 }
 
 function accounts(store:Store, config:z.infer<typeof service>) {

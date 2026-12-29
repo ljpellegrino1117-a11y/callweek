@@ -299,6 +299,89 @@ test('service account rejects swapped targets, owner conflicts, missing writer a
   assert.deepEqual(state.writes, [])
 })
 
+test('allowlisted external readers are strictly read-only, optional per calendar, and excluded from sharedDoctors', async () => {
+  const reader = 'spouse@example.org'
+  const secondReader = 'partner@example.org'
+  const { api: baseApi, state } = fake(true)
+  state.acl.push(writer)
+  const extraAcl = new Map<string, { role: string; scope: { type: string; value: string } }[]>([
+    [config.calendars.a, [{ role: 'reader', scope: { type: 'user', value: reader } }]],
+    [config.calendars.b, []],
+    [config.calendars.c, []]
+  ])
+  const api: CalendarApi = async (method, path, body, etag) => {
+    const result = await baseApi(method, path, body, etag)
+    if (method === 'GET' && path.includes('/acl') && !path.includes('pageToken=')) {
+      const cal = decodeURIComponent(path.split('/')[1])
+      const extras = extraAcl.get(cal) ?? []
+      const page = result as { items: unknown[]; nextPageToken?: string }
+      return { ...page, items: [...page.items, ...extras] }
+    }
+    return result
+  }
+
+  const target: GoogleConfig = { ...service, accounts: config.accounts, readers: [reader, secondReader] }
+
+  // Invalid reader entries fail closed before any reads or writes.
+  for (const badReaders of [
+    ['not-an-email'],
+    ['Spouse@Example.org'],
+    ['cal@group.calendar.google.com'],
+    ['bot@sample.iam.gserviceaccount.com'],
+    [service.clientEmail],
+    [service.ownerEmail],
+    [config.accounts.b],
+    [reader, reader]
+  ]) {
+    await assert.rejects(checkTargets({ ...target, readers: badReaders }, team, api), /Invalid Google Calendar configuration/)
+    await assert.rejects(syncGoogle({ ...target, readers: badReaders }, team, events(), api), /Invalid Google Calendar configuration/)
+  }
+
+  // Elevated roles on an allowlisted reader fail closed with zero event writes.
+  for (const badRole of ['writer', 'owner', 'freeBusyReader']) {
+    extraAcl.set(config.calendars.a, [{ role: badRole, scope: { type: 'user', value: reader } }])
+    await assert.rejects(checkTargets(target, team, api), /Unexpected Google calendar role/)
+    await assert.rejects(syncGoogle(target, team, events(), api), /Unexpected Google calendar role/)
+  }
+
+  // Duplicate ACL entry for the same allowlisted reader on one calendar fails closed.
+  extraAcl.set(config.calendars.a, [
+    { role: 'reader', scope: { type: 'user', value: reader } },
+    { role: 'reader', scope: { type: 'user', value: reader } }
+  ])
+  await assert.rejects(checkTargets(target, team, api), /Unexpected Google calendar account/)
+  await assert.rejects(syncGoogle(target, team, events(), api), /Unexpected Google calendar account/)
+
+  // Unlisted users and public/domain/group ACLs still fail closed with zero writes.
+  for (const intruder of [
+    { role: 'reader', scope: { type: 'user', value: 'intruder@example.org' } },
+    { role: 'reader', scope: { type: 'default', value: '' } },
+    { role: 'reader', scope: { type: 'domain', value: 'example.org' } },
+    { role: 'reader', scope: { type: 'group', value: 'team@example.org' } }
+  ]) {
+    extraAcl.set(config.calendars.a, [{ role: 'reader', scope: { type: 'user', value: reader } }, intruder])
+    await assert.rejects(checkTargets(target, team, api))
+    await assert.rejects(syncGoogle(target, team, events(), api))
+  }
+  assert.equal(state.reads, 0)
+  assert.deepEqual(state.writes, [])
+
+  // Valid allowlisted reader on calendar A only (absent from B and C; secondReader absent from all) succeeds.
+  extraAcl.set(config.calendars.a, [{ role: 'reader', scope: { type: 'user', value: reader } }])
+  const checked = await checkTargets(target, team, api)
+  assert.deepEqual(checked.sharedDoctors, ['a', 'b', 'c'])
+  const synced = await syncGoogle(target, team, events(), api)
+  assert.deepEqual(synced.sharedDoctors, ['a', 'b', 'c'])
+  assert.deepEqual(state.writes, ['POST', 'POST'])
+
+  // Desktop OAuth config also honors optional read-only readers per calendar.
+  const oauth = fake(false)
+  oauth.state.acl = [...oauth.state.acl, { role: 'reader', scope: { type: 'user', value: reader } }]
+  const oauthChecked = await checkTargets({ ...config, readers: [reader] }, team, oauth.api)
+  assert.deepEqual(oauthChecked.sharedDoctors, ['a', 'b', 'c'])
+  await assert.rejects(checkTargets(config, team, oauth.api), /Unexpected Google calendar account/)
+})
+
 test('full permissions do not release a draft and an address change during reconciliation stops the write', async t => {
   const { state, api } = fake(true)
   state.acl.push(writer)

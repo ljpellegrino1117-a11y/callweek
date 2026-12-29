@@ -84,6 +84,10 @@ The inbox records the source calendar's doctor, times and detection date. When W
 
 The [three OAuth scopes](https://developers.google.com/workspace/calendar/api/auth) are `calendar.events.owned`, `calendar.calendarlist.readonly` and `calendar.acls.readonly`, all prefixed by `https://www.googleapis.com/auth/`. Google grants event access across calendars owned by the authorizing account. Callweek limits its requests to the configured secondary calendars. Treat the token as sensitive. For external OAuth apps in Testing, [Google expires these refresh tokens after seven days](https://developers.google.com/identity/protocols/oauth2). Use the appropriate long-term consent setup before rollout.
 
+### Optional read-only viewers
+
+To share one or more Callweek Google calendars read-only with someone outside the call roster (such as a spouse or partner), set `CALLWEEK_GOOGLE_READERS` to a comma-separated list of their Google account emails (or include a `readers` array in the Google JSON config). Allowlisted viewers may only hold **See all event details** (`reader`) access and are optional per calendar—a viewer may appear on one doctor's calendar without being shared on teammates' calendars. Callweek still rejects any unlisted account, public/domain/group ACL, or elevated (`writer`/`owner`) role on an allowlisted viewer before writing events.
+
 ## What gets published
 
 - A normal week shows Monday through Sunday as an [available all-day event](https://developers.google.com/workspace/calendar/api/v3/reference/events). When a shift ends the next morning before noon, its bar stops on the previous day. An 8 AM to 8 AM shift fills one date. A 7 PM handoff shows both doctors on that date. The description keeps the exact times, time zone and UTC offsets. Adjacent assignments for the same person share a bar. Proposals, votes, reasons and hour balances stay in Callweek.

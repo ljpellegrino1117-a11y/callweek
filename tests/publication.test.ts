@@ -131,6 +131,87 @@ test('credentials for one installation cannot publish or renew on another with t
   assert.equal(calls,1)
 })
 
+test('CALLWEEK_GOOGLE_READERS parses, validates, checks overlaps and stays absent from API responses',async t=>{
+  const store=createDatabase(':memory:',setup,start)
+  const dir=mkdtempSync(join(tmpdir(),'callweek-readers-'))
+  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true})})
+  const service={
+    ownerDoctor:'a',ownerEmail:config.accounts.a,calendars:config.calendars,
+    clientEmail:'publisher@sample.iam.gserviceaccount.com',privateKey:'sample-key',
+    namespace:config.namespace,installationId:store.installationId
+  }
+  const encoded=(input:object)=>({CALLWEEK_SERVICE_B64:Buffer.from(JSON.stringify(input)).toString('base64')})
+
+  // Blank or whitespace-only CALLWEEK_GOOGLE_READERS leaves readers omitted.
+  assert.deepEqual(googleSettings({...encoded(service),CALLWEEK_GOOGLE_READERS:'   '}),service)
+
+  // Trims, lowercases, ignores empty segments, and deduplicates.
+  const parsed=googleSettings({
+    ...encoded(service),
+    CALLWEEK_GOOGLE_READERS:'  Spouse@Example.ORG , , spouse@example.org , partner@example.org, '
+  })
+  assert.deepEqual(parsed,{...service,readers:['spouse@example.org','partner@example.org']})
+
+  // Merges and deduplicates JSON readers with CALLWEEK_GOOGLE_READERS for Desktop OAuth too.
+  const oauthPath=join(dir,'oauth.json')
+  const oauth={...config,installationId:store.installationId,readers:['Partner@Example.org']}
+  writeFileSync(oauthPath,JSON.stringify(oauth),{mode:0o600})
+  assert.deepEqual(googleSettings({CALLWEEK_GOOGLE:oauthPath,CALLWEEK_GOOGLE_READERS:'spouse@example.org, partner@example.org'}),{
+    ...config,installationId:store.installationId,readers:['partner@example.org','spouse@example.org']
+  })
+
+  // Rejects invalid emails, group calendars, and service accounts.
+  for (const bad of [
+    'not-an-email',
+    'spouse@example.org, bad',
+    'cal@group.calendar.google.com',
+    'CAL@GROUP.CALENDAR.GOOGLE.COM',
+    'bot@sample.iam.gserviceaccount.com',
+    'BOT@SAMPLE.IAM.GSERVICEACCOUNT.COM'
+  ]) {
+    assert.throws(
+      ()=>googleSettings({...encoded(service),CALLWEEK_GOOGLE_READERS:bad}),
+      /^Error: Google settings for read-only readers are invalid\.$/
+    )
+    assert.throws(
+      ()=>googleSettings({CALLWEEK_GOOGLE_READERS:bad}),
+      /^Error: Google settings for read-only readers are invalid\.$/
+    )
+  }
+
+  // checkBinding / publisher rejects readers overlapping ownerEmail or accounts.
+  const now=()=>start
+  assert.throws(
+    ()=>publisher({store,demo:false,config:{...service,readers:[service.ownerEmail]},now}),
+    /^Error: Google settings for read-only readers must not overlap team or service accounts\.$/
+  )
+  assert.throws(
+    ()=>publisher({store,demo:false,config:{...config,installationId:store.installationId,readers:[config.accounts.b]},now}),
+    /^Error: Google settings for read-only readers must not overlap team or service accounts\.$/
+  )
+
+  // Readers never leak in /api/state, /api/export, /api/organizer/team, or /api/calendar-addresses.
+  const host='call.example.org',origin='https://'+host
+  const {app}=await buildApp({store,now,origin,demo:false,config:parsed,send:async()=>({sharedDoctors:['a']})})
+  t.after(()=>app.close())
+  store.setPassword('b','fixture')
+  const owner='__Host-cw_team='+store.startSession('a',start)
+  const other='__Host-cw_team='+store.startSession('b',start)
+  for (const sessionCookie of [owner, other]) {
+    const state=await app.inject({url:'/api/state',headers:{host,cookie:sessionCookie}})
+    assert.equal(state.statusCode,200)
+    assert.doesNotMatch(state.body,/spouse|partner|readers/i)
+    const exported=await app.inject({url:'/api/export',headers:{host,cookie:sessionCookie}})
+    assert.equal(exported.statusCode,200)
+    assert.doesNotMatch(exported.body,/spouse|partner|readers/i)
+  }
+  for (const url of ['/api/organizer/team','/api/calendar-addresses']) {
+    const res=await app.inject({url,headers:{host,cookie:owner}})
+    assert.equal(res.statusCode,200)
+    assert.doesNotMatch(res.body,/spouse|partner|readers/i)
+  }
+})
+
 test('a second approval during a slow publish immediately follows the first run without concurrent writes',async t=>{
   const store=createDatabase(':memory:',setup,start)
   t.after(()=>store.close())
