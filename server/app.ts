@@ -52,7 +52,10 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
     if (owner && email!==owner) throw new RuleError('Use the Google account that owns the call calendars.')
   }
   const app = Fastify({ bodyLimit: 32_768, requestTimeout: 20_000 })
-  app.addHook('preClose', async () => { await Promise.all([pub.close(), notifications.close()]) })
+  app.addHook('preClose', async () => {
+    await pub.close()
+    await notifications.close()
+  })
   const secure = base.protocol === 'https:'
   const session = (secure ? '__Host-' : '') + 'cw_' + (base.port || 'team')
   const flags = { httpOnly:true, secure, sameSite:'strict', path:'/' } as const
@@ -141,9 +144,9 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
     area.decorateRequest('member','')
     area.addHook('preHandler', async (req,res) => {
       const token = req.cookies[session]
+      const actorHeader = req.headers['x-callweek-actor']
       let expected: string | undefined
-      if (req.method === 'POST') {
-        const actorHeader = req.headers['x-callweek-actor']
+      if (req.method === 'POST' || actorHeader !== undefined) {
         if (typeof actorHeader !== 'string') return res.code(401).send({error:'Sign in again to continue.'})
         expected = actorHeader
       }
@@ -207,14 +210,8 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
     })
 
     if (demo) return
-    area.get('/api/calendar-address',async (req,res)=>{
-      const actor=req.headers['x-callweek-actor']
-      if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
-      return {email:store.calendarAddress(req.member) ?? ownerEmail(req.member)}
-    })
+    area.get('/api/calendar-address',async req=>({email:store.calendarAddress(req.member) ?? ownerEmail(req.member)}))
     area.get('/api/calendar-addresses',async (req,res)=>{
-      const actor=req.headers['x-callweek-actor']
-      if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
       if (!config || !('ownerDoctor' in config) || req.member!==config.ownerDoctor) {
         return res.code(403).send({error:'Only the calendar organizer can view team addresses.'})
       }
@@ -231,21 +228,13 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       if (config && 'clientEmail' in config) void pub.refresh()
       return {ok:true}
     })
-    area.get('/api/feed-token',async (req,res)=>{
-      const actor=req.headers['x-callweek-actor']
-      if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
-      return {token:store.feedToken(req.member,now())}
-    })
+    area.get('/api/feed-token',async req=>({token:store.feedToken(req.member,now())}))
     area.post('/api/feed-token/reset',async req=>({token:store.rotateFeedToken(req.member,now())}))
-    area.get('/api/push/config',async (req,res)=>{
-      const actor=req.headers['x-callweek-actor']
-      if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
-      return {
-        enabled:notifications.enabled,
-        publicKey:notifications.publicKey,
-        endpoints:store.pushEndpoints(req.member)
-      }
-    })
+    area.get('/api/push/config',async req=>({
+      enabled:notifications.enabled,
+      publicKey:notifications.publicKey,
+      endpoints:store.pushEndpoints(req.member)
+    }))
     area.post('/api/push/subscribe',async req=>{
       const sub=pushSubscribeSchema.parse(req.body)
       store.savePushSubscription(req.member,sub,now())
@@ -266,21 +255,16 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       return {ok:true,sent}
     })
     area.get('/api/organizer/team',async (req,res)=>{
-      const actor=req.headers['x-callweek-actor']
-      if (actor!==undefined && actor!==req.member) return res.code(401).send({error:'Sign in again to continue.'})
       if (!resolvedOrganizer || req.member!==resolvedOrganizer) {
         return res.code(403).send({error:'Only the team organizer can manage team access.'})
       }
       const shared=new Set(pub.status().sharedDoctors ?? [])
-      const members:OrganizerMember[]=store.teamStatus(now()).map(s=>{
-        const doc=team.doctors.find(d=>d.id===s.id)!
-        return {
-          id:s.id, name:doc.name, active:s.active,
-          inviteExpires:s.inviteExpires, resetExpires:s.resetExpires,
-          email:store.calendarAddress(s.id) ?? ownerEmail(s.id),
-          googleShared:shared.has(s.id), pushDevices:s.pushDevices
-        }
-      })
+      const members:OrganizerMember[]=store.teamStatus(now()).map(s=>({
+        id:s.id, name:s.name, active:s.active,
+        inviteExpires:s.inviteExpires, resetExpires:s.resetExpires,
+        email:s.email ?? ownerEmail(s.id),
+        googleShared:shared.has(s.id), pushDevices:s.pushDevices
+      }))
       return {members}
     })
     area.post('/api/organizer/invite',async (req,res)=>{
@@ -303,7 +287,6 @@ export async function buildApp({store, demo, origin, now=Date.now, firstMonday, 
       const {doctor}=organizerDoctorSchema.parse(req.body)
       if (!team.doctors.some(d=>d.id===doctor)) return res.code(404).send({error:'Unknown doctor.'})
       if (doctor===req.member) throw new RuleError('Change your own password in Account settings.')
-      if (store.verifier(doctor)===undefined) throw new RuleError('This account has not been activated yet.')
       const code=randomBytes(8).toString('hex').toUpperCase()
       const expires=now()+24*3600_000
       const codeDigest=createHash('sha256').update(code).digest('hex')

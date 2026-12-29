@@ -373,12 +373,10 @@ export class Store {
   }
 
   rotateFeedToken(doctor: string, now: number): string {
-    return this.write(() => {
-      const token = randomBytes(32).toString('base64url')
-      this.db.prepare(`INSERT INTO feed_tokens VALUES (?,?,?)
-        ON CONFLICT(doctor) DO UPDATE SET token=excluded.token, rotatedAt=excluded.rotatedAt`).run(doctor, token, now)
-      return token
-    })
+    const token = randomBytes(32).toString('base64url')
+    this.db.prepare(`INSERT INTO feed_tokens VALUES (?,?,?)
+      ON CONFLICT(doctor) DO UPDATE SET token=excluded.token, rotatedAt=excluded.rotatedAt`).run(doctor, token, now)
+    return token
   }
 
   feedOwner(token: string): string | null {
@@ -388,11 +386,9 @@ export class Store {
   }
 
   savePushSubscription(doctor: string, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, now: number) {
-    this.write(() => {
-      this.db.prepare(`INSERT INTO push_subscriptions VALUES (?,?,?,?,?)
-        ON CONFLICT(endpoint) DO UPDATE SET doctor=excluded.doctor, p256dh=excluded.p256dh, auth=excluded.auth, createdAt=excluded.createdAt`)
-        .run(sub.endpoint, doctor, sub.keys.p256dh, sub.keys.auth, now)
-    })
+    this.db.prepare(`INSERT INTO push_subscriptions VALUES (?,?,?,?,?)
+      ON CONFLICT(endpoint) DO UPDATE SET doctor=excluded.doctor, p256dh=excluded.p256dh, auth=excluded.auth, createdAt=excluded.createdAt`)
+      .run(sub.endpoint, doctor, sub.keys.p256dh, sub.keys.auth, now)
   }
 
   removePushSubscription(doctor: string, endpoint: string) {
@@ -403,13 +399,12 @@ export class Store {
     this.db.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').run(endpoint)
   }
 
-  pushSubscriptions(doctors: string[]): { endpoint: string; doctor: string; keys: { p256dh: string; auth: string } }[] {
+  pushSubscriptions(doctors: string[]): { endpoint: string; keys: { p256dh: string; auth: string } }[] {
     if (!doctors.length) return []
     const placeholders = doctors.map(() => '?').join(',')
-    const rows = this.db.prepare(`SELECT endpoint, doctor, p256dh, auth FROM push_subscriptions WHERE doctor IN (${placeholders}) ORDER BY createdAt DESC`).all(...doctors)
+    const rows = this.db.prepare(`SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE doctor IN (${placeholders}) ORDER BY createdAt DESC`).all(...doctors)
     return rows.map(row => ({
       endpoint: String(row.endpoint),
-      doctor: String(row.doctor),
       keys: { p256dh: String(row.p256dh), auth: String(row.auth) }
     }))
   }
@@ -417,14 +412,6 @@ export class Store {
   pushEndpoints(doctor: string): string[] {
     return this.db.prepare('SELECT endpoint FROM push_subscriptions WHERE doctor=? ORDER BY createdAt DESC').all(doctor)
       .map(row => String(row.endpoint))
-  }
-
-  pushCounts(): Record<string, number> {
-    const counts = new Map(
-      this.db.prepare('SELECT doctor, COUNT(*) AS n FROM push_subscriptions GROUP BY doctor').all()
-        .map(row => [String(row.doctor), Number(row.n)])
-    )
-    return Object.fromEntries(this.setup.team.doctors.map(d => [d.id, counts.get(d.id) ?? 0]))
   }
 
   issuePasswordReset(doctor: string, codeDigest: string, expires: number) {
@@ -462,15 +449,22 @@ export class Store {
       this.db.prepare('SELECT doctor, expires FROM password_resets WHERE expires>?').all(now)
         .map(r => [String(r.doctor), Number(r.expires)])
     )
-    const addresses = new Set(this.db.prepare('SELECT doctor FROM calendar_addresses').all().map(r => String(r.doctor)))
-    const push = this.pushCounts()
+    const addresses = new Map(
+      this.db.prepare('SELECT doctor, email FROM calendar_addresses').all()
+        .map(r => [String(r.doctor), String(r.email)])
+    )
+    const push = new Map(
+      this.db.prepare('SELECT doctor, COUNT(*) AS n FROM push_subscriptions GROUP BY doctor').all()
+        .map(r => [String(r.doctor), Number(r.n)])
+    )
     return this.setup.team.doctors.map(d => ({
       id: d.id,
+      name: d.name,
       active: active.has(d.id),
       inviteExpires: invites.get(d.id) ?? null,
       resetExpires: resets.get(d.id) ?? null,
-      hasAddress: addresses.has(d.id),
-      pushDevices: push[d.id] ?? 0
+      email: addresses.get(d.id) ?? null,
+      pushDevices: push.get(d.id) ?? 0
     }))
   }
 
