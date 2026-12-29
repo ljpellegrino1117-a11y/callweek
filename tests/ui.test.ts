@@ -223,7 +223,7 @@ test('agenda grouping merges continuous runs, includes pending proposals, and re
   assert.equal(groups[0].items[0].kind, 'coverage')
   assert.equal(groups[0].items[0].doctor, 'a')
   assert.equal(duration(groups[0].items[0]), '168h')
-  assert.equal(formatHandoffRange(groups[0].items[0].start, groups[0].items[0].end, team), 'Mon, Jan 6 · 7 AM – Mon, Jan 13 · 7 AM')
+  assert.equal(formatHandoffRange(groups[0].items[0].start, groups[0].items[0].end, team), 'Mon, Jan 6 · 7\u00a0AM – Mon, Jan 13 · 7\u00a0AM')
   assert.equal(groups[0].items[1].kind, 'proposed')
   assert.equal(groups[0].items[1].doctor, 'b')
   assert.equal(duration(groups[0].items[1]), '60h')

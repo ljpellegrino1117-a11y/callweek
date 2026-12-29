@@ -302,6 +302,7 @@ dialog::backdrop {
   background: color-mix(in srgb, var(--accent) 8%, var(--paper));
 }
 .code-panel .spread { gap: 8px; flex-wrap: wrap; }
+.code-panel small { color: color-mix(in srgb, var(--text) 78%, var(--accent)); }
 .code-value {
   display: block;
   font-family: ui-monospace, monospace;
@@ -388,10 +389,13 @@ dialog::backdrop {
   font-size: 0.76rem;
   font-weight: 600;
   background: var(--tint-soft);
-  color: var(--muted);
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
   padding: 3px 8px;
   border-radius: 999px;
   vertical-align: middle;
+}
+@media (prefers-color-scheme: dark) {
+  .status { color: var(--muted); }
 }
 .status.approved { color: var(--good); background: var(--positive); }
 .status.pending { color: var(--link); background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }

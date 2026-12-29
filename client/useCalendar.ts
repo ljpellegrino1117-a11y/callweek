@@ -43,10 +43,13 @@ export function formatCode(code: string): string {
   return clean.match(/.{1,4}/g)?.join(' ') ?? clean
 }
 
+const nonBreakingTime = (ms: number, team: Team) =>
+  timeAt(ms, team).replace(/ (AM|PM)$/, '\u00a0$1')
+
 export function formatHandoffRange(start: number, end: number, team: Team): string {
   const s = zoned(start, team).toPlainDate()
   const e = zoned(end, team).toPlainDate()
-  return `${dateLabel(s, false)} · ${timeAt(start, team)} – ${dateLabel(e, false)} · ${timeAt(end, team)}`
+  return `${dateLabel(s, false)} · ${nonBreakingTime(start, team)} – ${dateLabel(e, false)} · ${nonBreakingTime(end, team)}`
 }
 
 export type AgendaItem =
