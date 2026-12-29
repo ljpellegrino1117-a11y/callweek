@@ -5,7 +5,6 @@ import { randomUUID } from 'node:crypto'
 import { buildApp } from '../server/app.ts'
 import { demo } from '../server/demo.ts'
 import { makeVerifier } from '../server/password.ts'
-import type { PushConfig, PushSender } from '../server/push.ts'
 import { createDatabase } from '../server/store.ts'
 import type { Setup } from '../server/input.ts'
 
@@ -30,15 +29,8 @@ async function open(width:number, dark=false, path='/') {
   return page
 }
 
-type RehearsalOptions = {
-  demo: boolean
-  organizer?: string
-  push?: PushConfig
-  pushSend?: PushSender
-}
-
-async function rehearsal(store:ReturnType<typeof demo>,opts:RehearsalOptions,check:()=>Promise<void>) {
-  const {app}=await buildApp({store,demo:opts.demo,origin,now,dist,organizer:opts.organizer,push:opts.push,pushSend:opts.pushSend})
+async function rehearsal(store:ReturnType<typeof demo>,opts:Pick<Parameters<typeof buildApp>[0],'demo'|'organizer'|'push'|'pushSend'>,check:()=>Promise<void>) {
+  const {app}=await buildApp({store,origin,now,dist,...opts})
   try {
     await app.listen({host:'127.0.0.1',port:49329})
     await check()
@@ -61,7 +53,6 @@ try {
     await expect(page.getByRole('heading',{name:'On call now'})).toBeVisible()
     await expect(page.locator('.featured')).toContainText('Waiting for you')
 
-    // Month <-> Agenda toggle on desktop
     await button('Agenda').click()
     await expect(page.locator('.agenda')).toBeVisible()
     await expect(page.locator('.agenda-row.proposed').first()).toContainText('Pending')
@@ -95,7 +86,6 @@ try {
     assert.equal(change.targetId,accepted.id)
     assert.equal(change.status,'pending')
 
-    // Mobile dark mode 4-tab navigation + Month/Agenda toggle
     const second=await open(390,true)
     await second.getByText('Noah Ellis').click()
     await expect(second.locator('.oncall-bar')).toContainText('Maya Chen')
@@ -199,30 +189,26 @@ try {
     console.info('Private draft review passed · mobile draft flow, approval, three signatures, published roster')
   })
 
-  // Isolated private server covering Wave A/B: Apple Calendar webcal feeds + reset, Push notifications UI, Organizer Team setup + /#reset
   const waveStore=createDatabase(':memory:',{team,review:[]},now())
   waveStore.setPassword('maya',hash)
   waveStore.setPassword('noah',hash)
   // nia intentionally unregistered so organizer can issue a 7-day setup code
-  const pushConfig:PushConfig={
-    publicKey:'BExamplePublicKey1234567890_abcdefghijklmnopqrstuvwxyz',
-    privateKey:'ExamplePrivateKeySecret9876543210',
-    subject:'mailto:alerts@example.org',
-  }
-  await rehearsal(waveStore,{demo:false,organizer:'maya',push:pushConfig,pushSend:async()=>({})},async()=>{
+  await rehearsal(waveStore,{
+    demo:false,
+    organizer:'maya',
+    push:{
+      publicKey:'BExamplePublicKey1234567890_abcdefghijklmnopqrstuvwxyz',
+      privateKey:'ExamplePrivateKeySecret9876543210',
+      subject:'mailto:alerts@example.org',
+    },
+    pushSend:async()=>({})
+  },async()=>{
     const maya=await open(1280)
     await maya.getByLabel('Username').fill('maya')
     await maya.getByLabel('Password').fill(password)
     await maya.getByRole('button',{name:'Sign in'}).click()
     await expect(maya.getByRole('heading',{name:'On call now'})).toBeVisible()
 
-    // Month <-> Agenda toggle on private desktop
-    await maya.getByRole('button',{name:'Agenda',exact:true}).click()
-    await expect(maya.locator('.agenda')).toBeVisible()
-    await maya.getByRole('button',{name:'Month',exact:true}).click()
-    await expect(maya.locator('.grid')).toBeVisible()
-
-    // Live Apple Calendar webcal:// links + Reset feed links
     await maya.getByRole('button',{name:'Account',exact:true}).click()
     const modal=maya.getByRole('dialog')
     await modal.getByRole('button',{name:/Google & Apple Calendars/}).click()
@@ -233,21 +219,19 @@ try {
     await expect(mineLink).toBeVisible()
     await expect(allLink).toBeVisible()
 
+    async function expectFeed(webcal:string){
+      const res=await maya.request.get(webcal.replace(/^webcal:/,'http:'))
+      assert.equal(res.status(),200)
+      assert.match(res.headers()['content-type'] ?? '',/text\/calendar/i)
+      assert.match(await res.text(),/BEGIN:VCALENDAR/)
+    }
+
     const oldMineWebcal=await mineLink.getAttribute('href')
     const oldAllWebcal=await allLink.getAttribute('href')
     assert.ok(oldMineWebcal && oldMineWebcal.startsWith('webcal://127.0.0.1:49329/api/feed/') && oldMineWebcal.endsWith('/maya.ics'))
     assert.ok(oldAllWebcal && oldAllWebcal.startsWith('webcal://127.0.0.1:49329/api/feed/') && oldAllWebcal.endsWith('/all.ics'))
-
-    const oldMineHttp=oldMineWebcal.replace(/^webcal:/,'http:')
-    const oldAllHttp=oldAllWebcal.replace(/^webcal:/,'http:')
-    const oldMineRes=await maya.request.get(oldMineHttp)
-    assert.equal(oldMineRes.status(),200)
-    assert.match(oldMineRes.headers()['content-type'] ?? '',/text\/calendar/i)
-    assert.match(await oldMineRes.text(),/BEGIN:VCALENDAR/)
-    const oldAllRes=await maya.request.get(oldAllHttp)
-    assert.equal(oldAllRes.status(),200)
-    assert.match(oldAllRes.headers()['content-type'] ?? '',/text\/calendar/i)
-    assert.match(await oldAllRes.text(),/BEGIN:VCALENDAR/)
+    await expectFeed(oldMineWebcal)
+    await expectFeed(oldAllWebcal)
 
     await modal.getByRole('button',{name:'Reset feed links'}).click()
     await modal.getByRole('button',{name:'Confirm reset'}).click()
@@ -257,15 +241,10 @@ try {
     const newAllWebcal=await allLink.getAttribute('href')
     assert.ok(newMineWebcal && newMineWebcal!==oldMineWebcal)
     assert.ok(newAllWebcal && newAllWebcal!==oldAllWebcal)
-    assert.equal((await maya.request.get(oldMineHttp)).status(),404)
-    const newMineRes=await maya.request.get(newMineWebcal.replace(/^webcal:/,'http:'))
-    assert.equal(newMineRes.status(),200)
-    assert.match(newMineRes.headers()['content-type'] ?? '',/text\/calendar/i)
-    const newAllRes=await maya.request.get(newAllWebcal.replace(/^webcal:/,'http:'))
-    assert.equal(newAllRes.status(),200)
-    assert.match(newAllRes.headers()['content-type'] ?? '',/text\/calendar/i)
+    assert.equal((await maya.request.get(oldMineWebcal.replace(/^webcal:/,'http:'))).status(),404)
+    await expectFeed(newMineWebcal)
+    await expectFeed(newAllWebcal)
 
-    // Notifications sheet renders cleanly when push is configured
     await modal.getByRole('button',{name:'Back'}).click()
     await modal.getByRole('button',{name:/Notifications/}).click()
     await expect(modal.getByRole('heading',{name:'Notifications',level:3})).toBeVisible()
@@ -273,7 +252,6 @@ try {
     await expect(modal).toContainText('This device')
     await expect(modal.getByRole('button',{name:'Turn on notifications'})).toBeVisible()
 
-    // Organizer Team setup: 7-day invite for unregistered doctor + 24-hour reset for active teammate
     await modal.getByRole('button',{name:'Back'}).click()
     await modal.getByRole('button',{name:/Team setup/}).click()
     await expect(modal.getByRole('heading',{name:'Team setup',level:3})).toBeVisible()
@@ -294,7 +272,6 @@ try {
     const resetCode=(await noahRow.locator('.code-value').textContent())?.trim() ?? ''
     assert.match(resetCode,/^[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}$/)
 
-    // Redeem 24-hour reset code on /#reset (mobile viewport)
     const noahMobile=await open(390,false,'/#reset')
     await expect(noahMobile.getByRole('heading',{name:'Reset password'})).toBeVisible()
     const newPassword=randomUUID()
@@ -304,23 +281,12 @@ try {
     await noahMobile.getByRole('button',{name:'Reset password'}).click()
     await expect(noahMobile.locator('.oncall-bar')).toContainText('On call')
 
-    // Verify Month <-> Agenda toggle on private mobile
-    await noahMobile.getByRole('button',{name:'Agenda',exact:true}).click()
-    await expect(noahMobile.locator('.agenda')).toBeVisible()
-    await noahMobile.getByRole('button',{name:'Month',exact:true}).click()
-    await expect(noahMobile.locator('.grid')).toBeVisible()
-
-    // Old password rejected, new password accepted
-    const oldLogin=await noahMobile.request.post(origin+'/api/login',{
+    const loginStatus=(pass:string)=>noahMobile.request.post(origin+'/api/login',{
       headers:{origin,'content-type':'application/json'},
-      data:{user:'noah',password}
-    })
-    assert.equal(oldLogin.status(),401)
-    const newLogin=await noahMobile.request.post(origin+'/api/login',{
-      headers:{origin,'content-type':'application/json'},
-      data:{user:'noah',password:newPassword}
-    })
-    assert.equal(newLogin.status(),200)
+      data:{user:'noah',password:pass}
+    }).then(r=>r.status())
+    assert.equal(await loginStatus(password),401)
+    assert.equal(await loginStatus(newPassword),200)
     console.info('Wave A/B E2E passed · webcal feeds + reset, push notifications UI, organizer team setup, /#reset redemption')
   })
 
