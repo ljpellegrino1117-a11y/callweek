@@ -4,7 +4,19 @@ import { Temporal } from '@js-temporal/polyfill'
 import type { Leg, Request, Team } from '../shared/types.ts'
 import { calendarWeeks, callDay, continuous, planned, stagedLegs, waitingFor } from '../client/model.ts'
 import { at, duration, fromLocal, local, weekStart } from '../client/time.ts'
-import { findCreatedRequest, formatDoctorList, requestSharePayload, swipeMonthDelta, unreadCount } from '../client/useCalendar.ts'
+import {
+  agendaGroups,
+  buildFeedUrls,
+  findCreatedRequest,
+  formatCode,
+  formatDoctorList,
+  formatHandoffRange,
+  pullRefreshTriggered,
+  requestSharePayload,
+  swipeMonthDelta,
+  unreadCount,
+  urlBase64ToUint8Array,
+} from '../client/useCalendar.ts'
 
 const team: Team = {
   name: 'Lakeside', zone: 'America/New_York', handoff: '07:00', anchor: '2031-01-06',
@@ -192,4 +204,83 @@ test('unread badge counts pending trades waiting on the actor plus unreviewed Go
   const approved: Request = { ...request, id: 'r2', status: 'approved' }
   assert.equal(unreadCount([request, approved], 'b', [{ review: { options: [] } }, {}]), 2)
   assert.equal(unreadCount([request, approved], 'a', [{ review: undefined }]), 0)
+})
+
+test('agenda grouping merges continuous runs, includes pending proposals, and respects doctor filters', () => {
+  const week1Start = at(date('2031-01-06'), team)
+  const mid = fromLocal('2031-01-09T07:00', team)
+  const week2Start = at(date('2031-01-13'), team)
+  const week3Start = at(date('2031-01-20'), team)
+  const spans = [
+    { doctor: 'a', start: week1Start, end: mid },
+    { doctor: 'a', start: mid, end: week2Start },
+    { doctor: 'b', start: week2Start, end: week3Start },
+  ]
+  const groups = agendaGroups('2031-01', team, spans, [request], [])
+  assert.equal(groups.length, 2)
+  assert.equal(groups[0].key, '2031-01-06')
+  assert.equal(groups[0].items.length, 2)
+  assert.equal(groups[0].items[0].kind, 'coverage')
+  assert.equal(groups[0].items[0].doctor, 'a')
+  assert.equal(duration(groups[0].items[0]), '168h')
+  assert.equal(formatHandoffRange(groups[0].items[0].start, groups[0].items[0].end, team), 'Mon, Jan 6 · 7 AM – Mon, Jan 13 · 7 AM')
+  assert.equal(groups[0].items[1].kind, 'proposed')
+  assert.equal(groups[0].items[1].doctor, 'b')
+  assert.equal(duration(groups[0].items[1]), '60h')
+  assert.equal(groups[1].key, '2031-01-13')
+  assert.equal(groups[1].items.length, 1)
+  assert.equal(groups[1].items[0].doctor, 'b')
+
+  // Filtering out doctor b hides both confirmed shifts for b and pending proposals to b
+  const onlyA = agendaGroups('2031-01', team, spans, [request], ['b'])
+  assert.equal(onlyA.length, 1)
+  assert.equal(onlyA[0].items.length, 1)
+  assert.equal(onlyA[0].items[0].doctor, 'a')
+
+  // Pending cancellation appears in agenda when its target legs intersect the month
+  const approvedTrade: Request = { ...request, id: 'r-approved', status: 'approved' }
+  const pendingCancel: Request = {
+    ...request, id: 'r-cancel', kind: 'cancel', legs: [], targetId: 'r-approved', status: 'pending',
+  }
+  const withCancel = agendaGroups('2031-01', team, spans, [approvedTrade, pendingCancel], [])
+  assert.equal(withCancel[0].items.some(item => item.kind === 'proposed' && item.request.id === 'r-cancel'), true)
+})
+
+test('webcal URL builder creates encoded webcal and https/http feed URLs', () => {
+  assert.deepEqual(
+    buildFeedUrls('callweek.example', 'https:', 'tok_123', 'all'),
+    {
+      webcal: 'webcal://callweek.example/api/feed/tok_123/all.ics',
+      https: 'https://callweek.example/api/feed/tok_123/all.ics',
+    },
+  )
+  assert.deepEqual(
+    buildFeedUrls('localhost:3000', 'http:', 'a/b+c', 'alex'),
+    {
+      webcal: 'webcal://localhost:3000/api/feed/a%2Fb%2Bc/alex.ics',
+      https: 'http://localhost:3000/api/feed/a%2Fb%2Bc/alex.ics',
+    },
+  )
+})
+
+test('pull-to-refresh triggers only for deliberate downward pulls past threshold', () => {
+  assert.equal(pullRefreshTriggered(64, 0), true)
+  assert.equal(pullRefreshTriggered(80, -30), true)
+  assert.equal(pullRefreshTriggered(63, 0), false)
+  assert.equal(pullRefreshTriggered(-80, 0), false)
+  assert.equal(pullRefreshTriggered(64, 43), false)
+  assert.equal(pullRefreshTriggered(70, 50), false)
+})
+
+test('base64url VAPID key decoder handles url-safe alphabet and missing padding', () => {
+  // Bytes [0xfb, 0xff, 0xbf, 0x00, 0x10] -> standard base64 "+/+/" + "ABA=" -> base64url "-_-_ABA"
+  const bytes = urlBase64ToUint8Array('-_-_ABA')
+  assert.deepEqual([...bytes], [0xfb, 0xff, 0xbf, 0x00, 0x10])
+  assert.equal(bytes.buffer instanceof ArrayBuffer, true)
+})
+
+test('code formatter normalizes and groups 16-character codes into 4-character blocks', () => {
+  assert.equal(formatCode('a1b2c3d4e5f60708'), 'A1B2 C3D4 E5F6 0708')
+  assert.equal(formatCode('a1b2-c3d4 e5f6-0708'), 'A1B2 C3D4 E5F6 0708')
+  assert.equal(formatCode('  ABCD  '), 'ABCD')
 })

@@ -1,6 +1,21 @@
-import type { Command, Entry, Proposal, Snapshot } from '../shared/types.ts'
+import type { Command, Entry, OrganizerMember, Proposal, Snapshot } from '../shared/types.ts'
 import { canBrowse, monthOf, moveMonth, zoned } from './time.ts'
 import { continuous } from './model.ts'
+
+export type PushSubscriptionPayload = {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+export type PushConfigResponse = {
+  enabled: boolean
+  publicKey: string | null
+  endpoints: string[]
+}
+export type IssuedCode = {
+  doctor: string
+  code: string
+  expires: number
+}
 
 export class HttpError extends Error {
   status: number
@@ -20,16 +35,20 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
 export const message = (e: unknown) =>
   e instanceof HttpError ? e.message : 'Could not reach your calendar. Check your connection and try again.'
 
-const post = (url: string, data: unknown, headers?: Record<string, string>) =>
-  json<{ ok: boolean }>(url, {
+const postJson = <T>(url: string, data: unknown, headers?: Record<string, string>) =>
+  json<T>(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(data),
   })
 
+const post = (url: string, data: unknown, headers?: Record<string, string>) =>
+  postJson<{ ok: boolean }>(url, data, headers)
+
 export const session = () => json<Entry>('/api/session')
 export const login = (user: string, password: string) => post('/api/login', { user, password })
 export const activate = (data: { user: string; code: string; email: string; password: string }) => post('/api/activate', data)
+export const resetPassword = (data: { user: string; code: string; password: string }) => post('/api/reset-password', data)
 export const calendarAddress = (actor: string) =>
   json<{ email: string | null }>('/api/calendar-address', { headers: { 'X-Callweek-Actor': actor } })
 
@@ -47,6 +66,24 @@ export async function calendarAddresses(actor: string): Promise<Record<string, s
 
 export const saveCalendarAddress = (actor: string, email: string) =>
   post('/api/calendar-address', { email }, { 'X-Callweek-Actor': actor })
+export const feedToken = (actor: string) =>
+  json<{ token: string }>('/api/feed-token', { headers: { 'X-Callweek-Actor': actor } })
+export const resetFeedToken = (actor: string) =>
+  postJson<{ token: string }>('/api/feed-token/reset', {}, { 'X-Callweek-Actor': actor })
+export const pushConfig = (actor: string) =>
+  json<PushConfigResponse>('/api/push/config', { headers: { 'X-Callweek-Actor': actor } })
+export const subscribePush = (actor: string, sub: PushSubscriptionPayload) =>
+  post('/api/push/subscribe', sub, { 'X-Callweek-Actor': actor })
+export const unsubscribePush = (actor: string, endpoint: string) =>
+  post('/api/push/unsubscribe', { endpoint }, { 'X-Callweek-Actor': actor })
+export const testPush = (actor: string) =>
+  postJson<{ ok: boolean; sent: number }>('/api/push/test', {}, { 'X-Callweek-Actor': actor })
+export const organizerTeam = (actor: string) =>
+  json<{ members: OrganizerMember[] }>('/api/organizer/team', { headers: { 'X-Callweek-Actor': actor } })
+export const issueInvite = (actor: string, doctor: string) =>
+  postJson<IssuedCode>('/api/organizer/invite', { doctor }, { 'X-Callweek-Actor': actor })
+export const issuePasswordReset = (actor: string, doctor: string) =>
+  postJson<IssuedCode>('/api/organizer/reset-password', { doctor }, { 'X-Callweek-Actor': actor })
 export const changePassword = (actor: string, current: string, next: string) =>
   post('/api/password', { current, next }, { 'X-Callweek-Actor': actor })
 export const logout = () => post('/api/logout', {})

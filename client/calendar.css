@@ -74,9 +74,19 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   margin-bottom: 12px;
 }
+.month-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.view-toggle { min-width: 156px; }
+.calendar-mode-bar { padding: 8px 14px 6px; }
+.calendar-mode-bar .view-toggle { width: 100%; }
 .month-bar h1 button {
   display: inline-flex;
   align-items: center;
@@ -218,6 +228,82 @@
 }
 
 .legend, .legend-key, .calendar-foot { display: flex; align-items: center; }
+
+/* Chronological Agenda View */
+.agenda {
+  display: grid;
+  gap: 16px;
+  padding-top: 6px;
+}
+.agenda-week {
+  display: grid;
+  gap: 8px;
+}
+.agenda-week-title {
+  font-size: 0.85rem;
+  font-weight: 620;
+  color: var(--muted);
+  padding-inline: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-empty {
+  text-align: center;
+  padding: 36px 16px;
+}
+.agenda-copy {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.agenda-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-weight: 580;
+}
+.agenda-range {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.agenda-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.agenda-duration {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--tint-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-row.proposed {
+  background: color-mix(in srgb, var(--accent) 5%, var(--paper));
+}
+.agenda-proposal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1.25px dashed var(--link);
+  color: var(--link);
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.agenda-proposal-badge.urgent {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--warn);
+}
 .legend { flex-wrap: wrap; gap: 6px 12px; margin-top: 14px; font-size: 0.84rem; color: var(--muted); }
 .legend button {
   min-height: 36px;
@@ -376,6 +462,25 @@
   flex: 1;
   padding-bottom: calc(74px + env(safe-area-inset-bottom));
 }
+.pull-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  height: 0;
+  opacity: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 560;
+  transition: height 180ms ease, opacity 160ms ease;
+}
+.pull-indicator.visible { opacity: 1; }
+.pull-indicator.ready, .pull-indicator.refreshing { color: var(--link); }
+.pull-indicator .spin { animation: cw-spin 700ms linear infinite; }
+@keyframes cw-spin {
+  to { transform: rotate(360deg); }
+}
 .mobile-feedback:empty { display: none; }
 .mobile-feedback { padding: 10px 14px 0; display: grid; gap: 8px; }
 
@@ -510,6 +615,7 @@
   .strip { margin-inline: 2px; border-radius: 5px; }
   .strip-label { font-size: 0.74rem; padding-inline: 5px; gap: 3px; }
   .strip-dot { width: 5px; height: 5px; }
+  .agenda { padding-inline: 14px; }
   .legend { padding-inline: 14px; gap: 6px 8px; margin-top: 12px; font-size: 0.8rem; }
   .legend button { min-height: 44px; padding: 0 11px; }
   .calendar-foot { padding-inline: 14px; font-size: 0.8rem; flex-wrap: wrap; }

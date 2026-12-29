@@ -13,7 +13,7 @@ export type Screen =
   | { page: 'request'; id: string; justCreated?: boolean }
   | { page: 'compose'; initial: Proposal }
   | { page: 'day'; date: Day }
-  | { page: 'month' | 'hours' | 'account' | 'calendars' | 'install' | 'password' | 'help' }
+  | { page: 'month' | 'hours' | 'account' | 'calendars' | 'notifications' | 'team' | 'install' | 'password' | 'help' }
 
 type Desk = {
   data: Snapshot

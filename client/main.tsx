@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeftRight, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, Clock3, Plus, User } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, Clock3, Plus, RefreshCw, User } from 'lucide-react'
 import { day, monthOf } from './time.ts'
 import { newTrade } from './trades.ts'
 import { Notice, Sheet, Workspace, type Screen, type Tab } from './ui.tsx'
@@ -8,8 +8,8 @@ import { Calendar, DayReview, MonthPicker } from './calendar.tsx'
 import { Compose } from './compose.tsx'
 import { GoogleNotice, History, Hours, RequestDetail } from './requests.tsx'
 import { GoogleChanges } from './google.tsx'
-import { Account, Calendars, ChangePassword, Footer, Header, HowToUse, InstallGuide, OnCallBar, Rail, SignIn } from './home.tsx'
-import { unreadCount, useCalendar } from './useCalendar.ts'
+import { Account, Calendars, ChangePassword, Footer, Header, HowToUse, InstallGuide, Notifications, OnCallBar, Rail, SignIn, TeamSetup } from './home.tsx'
+import { pullRefreshTriggered, unreadCount, useCalendar } from './useCalendar.ts'
 import './style.css'
 
 type BeforeInstallPromptEvent = Event & {
@@ -25,7 +25,9 @@ const titles: Record<Screen['page'], string> = {
   month: 'Choose month',
   hours: 'Hours',
   account: 'Account',
-  calendars: 'Google Calendar',
+  calendars: 'Google & Apple Calendars',
+  notifications: 'Notifications',
+  team: 'Team setup',
   google: 'Google changes',
   install: 'Add to Home Screen',
   password: 'Change password',
@@ -109,6 +111,65 @@ function App() {
   const { isStandalone, canPromptInstall, promptInstall } = useInstallPrompt()
   const [tab, setTab] = useState<Tab>('calendar')
   const [tradesPending, setTradesPending] = useState(false)
+  const pullStart = useRef<{ x: number; y: number } | null>(null)
+  const [pullDy, setPullDy] = useState(0)
+  const [pullReady, setPullReady] = useState(false)
+  const [pullRefreshing, setPullRefreshing] = useState(false)
+
+  useEffect(() => {
+    if (!pullRefreshing) return
+    const timer = window.setTimeout(() => setPullRefreshing(false), 650)
+    return () => window.clearTimeout(timer)
+  }, [pullRefreshing])
+
+  function onMobileTouchStart(e: TouchEvent<HTMLElement>) {
+    if (!isMobile || e.touches.length !== 1 || window.scrollY > 0 || document.querySelector('dialog[open]')) {
+      pullStart.current = null
+      return
+    }
+    const touch = e.touches[0]
+    pullStart.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  function onMobileTouchMove(e: TouchEvent<HTMLElement>) {
+    const start = pullStart.current
+    if (!start || e.touches.length !== 1) return
+    if (window.scrollY > 0 || document.querySelector('dialog[open]')) {
+      pullStart.current = null
+      setPullDy(0)
+      setPullReady(false)
+      return
+    }
+    const touch = e.touches[0]
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (dy <= 0 || (Math.abs(dx) > 16 && dy <= Math.abs(dx) * 1.5)) {
+      if (Math.abs(dx) > 16 || dy < -8) pullStart.current = null
+      setPullDy(0)
+      setPullReady(false)
+      return
+    }
+    if (dy > Math.abs(dx) * 1.5) {
+      setPullDy(Math.min(72, Math.round(dy * 0.55)))
+      setPullReady(pullRefreshTriggered(dy, dx))
+    }
+  }
+
+  function onMobileTouchEnd(e: TouchEvent<HTMLElement>) {
+    const start = pullStart.current
+    pullStart.current = null
+    if (start && e.changedTouches.length === 1 && window.scrollY <= 0 && !document.querySelector('dialog[open]')) {
+      const touch = e.changedTouches[0]
+      if (pullRefreshTriggered(touch.clientY - start.y, touch.clientX - start.x)) {
+        setPullRefreshing(true)
+        refresh()
+      }
+    }
+    setPullDy(0)
+    setPullReady(false)
+  }
+
+  const pullHeight = pullRefreshing ? 44 : pullDy
 
   useEffect(() => {
     if (!isMobile || stack.length !== 1) return
@@ -158,6 +219,8 @@ function App() {
       case 'hours': return <Hours />
       case 'account': return <Account signOut={signOut} />
       case 'calendars': return <Calendars />
+      case 'notifications': return <Notifications />
+      case 'team': return <TeamSetup />
       case 'install': return <InstallGuide />
       case 'password': return <ChangePassword />
       case 'help': return <HowToUse onOpenCalendars={() => openScreen({ page: 'calendars' })} />
@@ -200,7 +263,19 @@ function App() {
         </>}
       </header>
 
-      <main className="mobile-main">
+      <main className="mobile-main"
+        onTouchStart={onMobileTouchStart}
+        onTouchMove={onMobileTouchMove}
+        onTouchEnd={onMobileTouchEnd}
+        onTouchCancel={() => { pullStart.current = null; setPullDy(0); setPullReady(false) }}>
+        <div className={'pull-indicator' + (pullHeight > 0 ? ' visible' : '') + (pullReady ? ' ready' : '') + (pullRefreshing ? ' refreshing' : '')}
+          style={{ height: pullHeight + 'px' }}
+          aria-live="polite">
+          {pullHeight > 0 && <>
+            <RefreshCw size={15} className={pullRefreshing ? 'spin' : ''} aria-hidden="true" />
+            <span>{pullRefreshing ? 'Refreshing…' : pullReady ? 'Release to refresh' : 'Pull to refresh'}</span>
+          </>}
+        </div>
         {!screen && <div className="mobile-feedback">{feedback}</div>}
         {tab === 'calendar' && <>
           <OnCallBar runs={runs} />

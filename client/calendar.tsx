@@ -5,7 +5,7 @@ import { barPeriod } from '../shared/calendar.ts'
 import { calendarWeeks, callDay, doctor, firstName, initials, intersects, stagedLegs, type Band } from './model.ts'
 import { at, canBrowse, clock, dateLabel, day, duration, monthOf, moveMonth, shortZone, timeAt, when, zoned, type Day } from './time.ts'
 import { newTrade } from './trades.ts'
-import { swipeMonthDelta } from './useCalendar.ts'
+import { agendaGroups, formatHandoffRange, swipeMonthDelta } from './useCalendar.ts'
 import { Intervals, Name, Route, useDesk } from './ui.tsx'
 
 function Strip({ band }: { band: Band }) {
@@ -29,6 +29,7 @@ type MonthProps = { month: string; spans?: Span[]; move: (month?: string) => voi
 export function Calendar({ month, spans, move, hideHeader = false }: MonthProps) {
   const { data: { team, now, requests, reviewAvailable, startingDrafts }, open } = useDesk()
   const [hidden, setHidden] = useState<string[]>([])
+  const [viewMode, setViewMode] = useState<'month' | 'agenda'>('month')
   const grid = useRef<HTMLDivElement>(null)
   const touchStart = useRef<{ x: number; y: number } | null>(null)
   const first = day(month + '-01')
@@ -36,6 +37,8 @@ export function Calendar({ month, spans, move, hideHeader = false }: MonthProps)
   const today = zoned(now, team).toPlainDate()
   const weeks = useMemo(() => calendarWeeks(month, team, spans ?? [], requests, hidden, { reviewAvailable, startingDrafts }),
     [team, month, spans, requests, hidden, reviewAvailable, startingDrafts])
+  const groups = useMemo(() => agendaGroups(month, team, spans ?? [], requests, hidden),
+    [team, month, spans, requests, hidden])
   const previous = moveMonth(month, -1)
   const next = moveMonth(month, 1)
   const shift = (id: string) => {
@@ -63,49 +66,98 @@ export function Calendar({ month, spans, move, hideHeader = false }: MonthProps)
     if (canBrowse(target)) move(target)
   }
 
+  const modeToggle = <div className="tabs view-toggle" role="group" aria-label="Calendar view">
+    <button aria-pressed={viewMode === 'month'} onClick={() => setViewMode('month')}>Month</button>
+    <button aria-pressed={viewMode === 'agenda'} onClick={() => setViewMode('agenda')}>Agenda</button>
+  </div>
+
   return <section className="calendar" aria-label={reviewAvailable ? 'Draft call schedule. Verify before use.' : 'Call schedule'}>
-    {!hideHeader && <div className="month-bar">
+    {!hideHeader ? <div className="month-bar">
       <h1 aria-live="polite">
         <button onClick={() => open({ page: 'month' })} title="Choose a month">
           {first.toLocaleString('en-US', { month: 'long' })} <span>{first.year}</span>
           <ChevronDown aria-hidden="true" size={16} />
         </button>
       </h1>
-      <div className="steppers">
-        <button className="icon" disabled={!canBrowse(previous)} onClick={() => move(previous)} aria-label="Previous month"><ChevronLeft size={19} /></button>
-        <button onClick={() => move()}>Today</button>
-        <button className="icon" disabled={!canBrowse(next)} onClick={() => move(next)} aria-label="Next month"><ChevronRight size={19} /></button>
+      <div className="month-bar-controls">
+        {modeToggle}
+        <div className="steppers">
+          <button className="icon" disabled={!canBrowse(previous)} onClick={() => move(previous)} aria-label="Previous month"><ChevronLeft size={19} /></button>
+          <button onClick={() => move()}>Today</button>
+          <button className="icon" disabled={!canBrowse(next)} onClick={() => move(next)} aria-label="Next month"><ChevronRight size={19} /></button>
+        </div>
       </div>
+    </div> : <div className="calendar-mode-bar">{modeToggle}</div>}
+    {viewMode === 'month' ? <>
+      <div className="weekdays" aria-hidden="true">
+        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => <span key={name}>{name}</span>)}
+      </div>
+      <div ref={grid} aria-busy={!spans} className={'grid' + (spans ? '' : ' loading')}
+        onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchStart.current = null }}>
+        {weeks.map(({ days, bands, lanes, dayLabels }) => <div key={days[0].toString()} className="week"
+          style={{ gridTemplateRows: 'var(--day-height) repeat(' + Math.max(1, lanes) + ',var(--lane-height))' }}>
+          {days.map((date, col) => {
+            const iso = date.toString()
+            const active = date.month === first.month && (!firstDate || iso >= firstDate)
+            const current = date.equals(today)
+            const info = dayLabels[col]
+            return <button className="day" key={iso} disabled={!active || !spans}
+              aria-label={dateLabel(date) + (info ? ', ' + info : '')}
+              aria-current={current ? 'date' : undefined} data-date={iso} style={{ gridColumn: col + 1 }}
+              onClick={() => open({ page: 'day', date })}
+              onKeyDown={e => {
+                const delta = new Map([['ArrowLeft', -1], ['ArrowRight', 1], ['ArrowUp', -7], ['ArrowDown', 7]]).get(e.key)
+                if (!delta) return
+                e.preventDefault()
+                const target = date.add({ days: delta }).toString()
+                grid.current?.querySelector<HTMLButtonElement>('[data-date="' + target + '"]')?.focus()
+              }}>
+              <span>{date.day}</span>
+            </button>
+          })}
+          {spans && bands.map((band, i) => <Strip key={i} band={band} />)}
+        </div>)}
+      </div>
+    </> : <div className="agenda" aria-busy={!spans}>
+      {!spans ? <p role="status" className="agenda-empty">Loading schedule…</p>
+        : !groups.length ? <p className="agenda-empty">
+          {hidden.length ? 'No shifts match the selected doctors.' : 'No shifts scheduled in this month.'}
+        </p>
+        : groups.map(group => <div className="agenda-week" key={group.key}>
+          <h2 className="agenda-week-title">{group.label}</h2>
+          <div className="list">
+            {group.items.map((item, i) => item.kind === 'coverage'
+              ? <button key={'c-' + item.doctor + '-' + item.start + '-' + i} className="row agenda-row"
+                onClick={() => open({ page: 'day', date: item.date })}>
+                <span className="agenda-copy">
+                  <span className="agenda-head"><Name id={item.doctor} full /></span>
+                  <small className="agenda-range">{formatHandoffRange(item.start, item.end, team)}</small>
+                </span>
+                <span className="agenda-meta">
+                  <span className="agenda-duration">{duration(item)}</span>
+                  <ChevronRight size={17} className="muted" aria-hidden="true" />
+                </span>
+              </button>
+              : <button key={'p-' + item.request.id + '-' + item.start + '-' + i} className="row agenda-row proposed"
+                onClick={() => open({ page: 'request', id: item.request.id })}>
+                <span className="agenda-copy">
+                  <span className="agenda-head">
+                    {item.from ? <Route from={item.from} to={item.doctor} /> : <Name id={item.doctor} full />}
+                    <span className={'agenda-proposal-badge' + (item.request.urgent ? ' urgent' : '')}>
+                      <ArrowLeftRight size={12} aria-hidden="true" />
+                      {item.request.urgent ? 'Urgent · Pending' : item.request.kind === 'cancel' ? 'Cancel · Pending' : 'Pending'}
+                    </span>
+                  </span>
+                  <small className="agenda-range">{formatHandoffRange(item.start, item.end, team)}</small>
+                </span>
+                <span className="agenda-meta">
+                  <span className="agenda-duration">{duration(item)}</span>
+                  <ChevronRight size={17} className="muted" aria-hidden="true" />
+                </span>
+              </button>)}
+          </div>
+        </div>)}
     </div>}
-    <div className="weekdays" aria-hidden="true">
-      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => <span key={name}>{name}</span>)}
-    </div>
-    <div ref={grid} aria-busy={!spans} className={'grid' + (spans ? '' : ' loading')}
-      onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={() => { touchStart.current = null }}>
-      {weeks.map(({ days, bands, lanes, dayLabels }) => <div key={days[0].toString()} className="week"
-        style={{ gridTemplateRows: 'var(--day-height) repeat(' + Math.max(1, lanes) + ',var(--lane-height))' }}>
-        {days.map((date, col) => {
-          const iso = date.toString()
-          const active = date.month === first.month && (!firstDate || iso >= firstDate)
-          const current = date.equals(today)
-          const info = dayLabels[col]
-          return <button className="day" key={iso} disabled={!active || !spans}
-            aria-label={dateLabel(date) + (info ? ', ' + info : '')}
-            aria-current={current ? 'date' : undefined} data-date={iso} style={{ gridColumn: col + 1 }}
-            onClick={() => open({ page: 'day', date })}
-            onKeyDown={e => {
-              const delta = new Map([['ArrowLeft', -1], ['ArrowRight', 1], ['ArrowUp', -7], ['ArrowDown', 7]]).get(e.key)
-              if (!delta) return
-              e.preventDefault()
-              const target = date.add({ days: delta }).toString()
-              grid.current?.querySelector<HTMLButtonElement>('[data-date="' + target + '"]')?.focus()
-            }}>
-            <span>{date.day}</span>
-          </button>
-        })}
-        {spans && bands.map((band, i) => <Strip key={i} band={band} />)}
-      </div>)}
-    </div>
     <div className="legend" role="group" aria-label="Visible doctors">
       {team.doctors.map(d => <button key={d.id} aria-pressed={!hidden.includes(d.id)} onClick={() => shift(d.id)}>
         <Name id={d.id} />

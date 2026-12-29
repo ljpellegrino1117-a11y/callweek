@@ -1,16 +1,156 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Command, Entry, Request, Snapshot, Span, Team } from '../shared/types.ts'
+import type { Command, Entry, Leg, Request, Snapshot, Span, Team } from '../shared/types.ts'
+import { barPeriod } from '../shared/calendar.ts'
 import { draft, HttpError, logout, message, sameView, session, state, submit, upcoming } from './api.ts'
-import { continuous, firstName, waitingFor } from './model.ts'
-import { monthOf, when, zoned } from './time.ts'
+import { continuous, firstName, intersects, waitingFor } from './model.ts'
+import { at, dateLabel, day, dutyDay, monthOf, timeAt, weekStart, when, zoned, type Day } from './time.ts'
 import { requestTitle } from './trades.ts'
 import type { Screen } from './ui.tsx'
 
 const currentMonth = (data: Snapshot) => monthOf(zoned(data.now, data.team).toPlainDate())
 
+export const PULL_REFRESH_THRESHOLD = 64
+
 export function swipeMonthDelta(dx: number, dy: number): -1 | 0 | 1 {
   if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy) * 1.3) return 0
   return dx < 0 ? 1 : -1
+}
+
+export function pullRefreshTriggered(dy: number, dx: number): boolean {
+  return dy >= PULL_REFRESH_THRESHOLD && dy > Math.abs(dx) * 1.5
+}
+
+export function buildFeedUrls(host: string, protocol: string, token: string, target: string) {
+  const path = `/api/feed/${encodeURIComponent(token)}/${encodeURIComponent(target)}.ics`
+  const scheme = protocol === 'http:' ? 'http:' : 'https:'
+  return {
+    webcal: `webcal://${host}${path}`,
+    https: `${scheme}//${host}${path}`,
+  }
+}
+
+export function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replaceAll('-', '+').replaceAll('_', '/')
+  const raw = atob(base64)
+  const output = new Uint8Array(new ArrayBuffer(raw.length))
+  for (let i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i)
+  return output
+}
+
+export function formatCode(code: string): string {
+  const clean = code.replace(/[\s-]+/g, '').toUpperCase()
+  return clean.match(/.{1,4}/g)?.join(' ') ?? clean
+}
+
+export function formatHandoffRange(start: number, end: number, team: Team): string {
+  const s = zoned(start, team).toPlainDate()
+  const e = zoned(end, team).toPlainDate()
+  return `${dateLabel(s, false)} · ${timeAt(start, team)} – ${dateLabel(e, false)} · ${timeAt(end, team)}`
+}
+
+export type AgendaItem =
+  | { kind: 'coverage'; doctor: string; start: number; end: number; date: Day }
+  | { kind: 'proposed'; doctor: string; from?: string; start: number; end: number; date: Day; request: Request; leg?: Leg }
+
+export type AgendaGroup = {
+  key: string
+  weekStart: Day
+  label: string
+  items: AgendaItem[]
+}
+
+const shortMonthDay = (d: Day) => d.toLocaleString('en-US', { month: 'short', day: 'numeric' })
+
+export function agendaGroups(
+  month: string,
+  team: Team,
+  spans: Span[],
+  requests: Request[],
+  hidden: string[],
+): AgendaGroup[] {
+  const first = day(month + '-01')
+  const monthStart = at(first, team)
+  const monthEnd = at(first.add({ months: 1 }), team)
+  const windowRange = { start: monthStart, end: monthEnd }
+  const items: AgendaItem[] = []
+
+  for (const run of continuous(spans)) {
+    if (hidden.includes(run.doctor)) continue
+    if (!intersects(barPeriod(run, team), windowRange)) continue
+    const anchorMs = Math.max(run.start, monthStart)
+    items.push({
+      kind: 'coverage',
+      doctor: run.doctor,
+      start: run.start,
+      end: run.end,
+      date: dutyDay(anchorMs, team),
+    })
+  }
+
+  for (const r of requests) {
+    if (r.status !== 'pending') continue
+    if (r.kind === 'cancel') {
+      const prior = requests.find(p => p.id === r.targetId)
+      const priorLegs = prior?.legs ?? []
+      if (!priorLegs.length || !r.affected.some(id => !hidden.includes(id))) continue
+      const matching = priorLegs.filter(leg => intersects(barPeriod(leg, team), windowRange))
+      if (!matching.length) continue
+      const start = Math.min(...matching.map(l => l.start))
+      const end = Math.max(...matching.map(l => l.end))
+      items.push({
+        kind: 'proposed',
+        doctor: r.author,
+        start,
+        end,
+        date: dutyDay(Math.max(start, monthStart), team),
+        request: r,
+      })
+      continue
+    }
+    for (const leg of r.legs) {
+      if (hidden.includes(leg.to)) continue
+      if (!intersects(barPeriod(leg, team), windowRange)) continue
+      items.push({
+        kind: 'proposed',
+        doctor: leg.to,
+        from: leg.from,
+        start: leg.start,
+        end: leg.end,
+        date: dutyDay(Math.max(leg.start, monthStart), team),
+        request: r,
+        leg,
+      })
+    }
+  }
+
+  items.sort((a, b) =>
+    a.start - b.start ||
+    (a.kind === b.kind ? 0 : a.kind === 'coverage' ? -1 : 1) ||
+    a.end - b.end ||
+    a.doctor.localeCompare(b.doctor)
+  )
+
+  const groups: AgendaGroup[] = []
+  const byWeek = new Map<string, AgendaGroup>()
+  for (const item of items) {
+    const startOfWeek = weekStart(item.date)
+    const key = startOfWeek.toString()
+    let group = byWeek.get(key)
+    if (!group) {
+      const endOfWeek = startOfWeek.add({ days: 6 })
+      group = {
+        key,
+        weekStart: startOfWeek,
+        label: `${shortMonthDay(startOfWeek)} – ${shortMonthDay(endOfWeek)}`,
+        items: [],
+      }
+      byWeek.set(key, group)
+      groups.push(group)
+    }
+    group.items.push(item)
+  }
+  return groups
 }
 
 export function unreadCount(requests: Request[], actor: string, googleChanges?: { review?: unknown }[]) {
@@ -121,7 +261,7 @@ export function useCalendar() {
           if (ignore) return
           setStack([{ page: 'compose', initial: { ...initial.draft, draftId: id } }])
         } else if (request) setStack([{ page: 'request', id: request }])
-        else if (open === 'calendars' || open === 'history' || open === 'hours') setStack([{ page: open }])
+        else if (open === 'calendars' || open === 'history' || open === 'hours' || open === 'notifications' || open === 'team') setStack([{ page: open }])
         if (id || request || open) {
           params.current = new URLSearchParams()
           history.replaceState(null, '', location.pathname)
